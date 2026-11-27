@@ -209,13 +209,17 @@ test('host combines Choose teams with public AEO and players keep their sides', 
     await expect(bob.page.getByRole('button', { name: 'Join Blue' })).toHaveAttribute('aria-pressed', 'true');
     await expect(blueVote.locator('option:checked')).toHaveText('Pick Dan · 1');
     await expect(host.page.locator('#btn-start')).toBeEnabled();
-    await host.page.locator('#lobby-pack').selectOption('aeo');
+    const packPicker = host.page.locator('#lobby-pack');
+    await packPicker.selectOption('aeo');
+    await expect(packPicker).toHaveValue('aeo');
     await press(host, host.page.locator('#btn-start'));
     await expect(guest.page.locator('#screen-game')).toHaveClass(/active/);
+    const guestBoard = (await state(guest.page)).game;
+    // The host and spectator receive the same round on separate sockets.
+    await expect.poll(async () => (await state(host.page))?.game?.id).toBe(guestBoard.id);
     const launched = await state(host.page);
     expect(launched.pack).toBe('aeo');
     expect(launched.players.filter(p => p.role === 'spymaster').map(p => p.name)).toEqual(['Pick Cara', 'Pick Dan']);
-    const guestBoard = (await state(guest.page)).game;
     expect(guestBoard.cards.every(card => card.color === null)).toBe(true);
     await expect(cara.page.locator('#wa-you')).toContainText('spymaster');
     await expect(dan.page.locator('#wa-you')).toContainText('spymaster');
