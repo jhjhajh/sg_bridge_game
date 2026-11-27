@@ -206,6 +206,15 @@ async function publicPackTestWorker(bindings: Record<string, string> = {}): Prom
   }));
 }
 
+it('bundles the refreshed public AEO bank and leaves challenge cards out', () => {
+  const { themed, technology, wildcards } = PUBLIC_AEO_DECK;
+  expect([themed.length, technology.length, wildcards.length]).toEqual([58, 63, 47]);
+  expect(themed).toEqual(expect.arrayContaining(['genCentral', 'AskNav', 'searchCentral', 'Member-facing']));
+  expect(technology).toEqual(expect.arrayContaining(['Harness', 'LLM', 'GPT-6-Luna']));
+  expect(wildcards).toEqual(expect.arrayContaining(['Meat Proxy', 'snacCentral', 'Caifan', 'toriQ', 'Jollibee', 'TON Coffee', 'Square2', 'Stuffd', 'Alchemist', 'Matcha']));
+  expect([...themed, ...technology, ...wildcards]).not.toEqual(expect.arrayContaining(['Vector']));
+});
+
 it('offers built-in public AEO to hosts while keeping legacy AEO rooms private', async () => {
   expect(readDeck(JSON.stringify(PUBLIC_AEO_DECK))).toEqual(PUBLIC_AEO_DECK);
   const worker = await publicPackTestWorker();
@@ -303,3 +312,121 @@ it('does not fall back to the public deck in a team-only room with no private de
     await worker.dispose();
   }
 }, 30000);
+
+it('lets only the host enable chosen teams and keeps player choices across reconnects and rematches', async () => {
+ const stub=ns.get(ns.idFromName('choose-teams'));
+ await stub.fetch('https://test/create',{method:'POST',body:JSON.stringify({roomCode:'PICK'})});
+ const clients=[];
+ for(let i=0;i<5;i++){
+  const c=await connect('tg_'+(201+i),stub);clients.push(c);c.send({type:'join'});
+  await expect.poll(()=>c.state()?.players.length).toBe(i+1);
+ }
+ const [host,blue]=clients;
+ const guest=await connect('guest_choose',stub);
+ let returning: Awaited<ReturnType<typeof connect>> | undefined;
+ const launch=(pack?:string)=>host.send({type:'start',teamMode:'choose',revision:host.state().revision,gameId:host.state().game?.id,pack});
+ const error=async(c:typeof host,message:string)=>await expect.poll(()=>c.frames.some(f=>f.type==='error'&&f.message.includes(message))).toBe(true);
+ try {
+  expect(host.state().teamMode).toBe('random');
+  blue.send({type:'teamMode',mode:'choose'});await error(blue,'Only the host');
+  host.send({type:'teamMode',mode:'choose'});await expect.poll(()=>guest.state()?.teamMode).toBe('choose');
+  guest.send({type:'pickTeam',team:'red'});await error(guest,'Join the room');
+  launch();await error(host,'Everyone must choose');
+  for(const [i,c] of clients.entries()){
+   const team=i===1?'blue':'red';
+   c.send({type:'pickTeam',team,playerId:'tg_999',role:'spymaster'});
+   await expect.poll(()=>c.state()?.you.team).toBe(team);
+  }
+  launch();await error(host,'at least two players');
+  clients[4].send({type:'pickTeam',team:'blue'});
+  await expect.poll(()=>host.state().players.filter((p:any)=>p.team==='blue')).toHaveLength(2);
+  expect(host.state().players.every((p:any)=>p.role===null)).toBe(true);
+  returning=await connect('tg_202',stub);await expect.poll(()=>returning?.state()?.you.team).toBe('blue');
+  clients[1]=returning;
+  const picks=(s:any)=>s.players.map((p:any)=>[p.id,p.team]);
+  const oldRevision=host.state().revision;
+  clients[2].send({type:'pickTeam',team:'blue'});
+  await expect.poll(()=>host.state().players.filter((p:any)=>p.team==='blue')).toHaveLength(3);
+  host.send({type:'start',teamMode:'choose',revision:oldRevision,pack:'aeo'});
+  await error(host,'Team setup changed');
+  expect(host.state().game).toBeNull();
+  const chosen=picks(host.state());
+  launch('aeo');await expect.poll(()=>guest.state()?.game?.phase).toBe('clue');
+  expect(picks(host.state())).toEqual(chosen);
+  expectAllocation(host.state().players,5);
+  expect(guest.state().game.cards.every((c:any)=>c.color===null)).toBe(true);
+  host.send({type:'pickTeam',team:'blue'});await error(host,'only in the lobby');
+  const {game,revision}=host.state();
+  await expect.poll(()=>clients.every(c=>c.state()?.game?.id===game.id)).toBe(true);
+  const spy=clients.find(c=>c.state().you.team===game.turn&&c.state().you.role==='spymaster')!;
+  const op=clients.find(c=>c.state().you.team===game.turn&&c.state().you.role==='operative')!;
+  spy.send({type:'clue',word:'Conceptual',count:1,gameId:game.id,revision});
+  await expect.poll(()=>op.state().game.phase).toBe('guess');
+  op.send({type:'guess',index:spy.state().game.cards.findIndex((c:any)=>c.color==='assassin'),gameId:game.id,revision:op.state().revision});
+  await expect.poll(()=>host.state().game.phase).toBe('finished');
+  launch();await expect.poll(()=>guest.state()?.game?.id).not.toBe(game.id);
+  expect(picks(guest.state())).toEqual(chosen);
+  expect(guest.state().pack).toBe('aeo');
+  host.send({type:'abandon'});await expect.poll(()=>guest.state().game).toBeNull();
+  expect(picks(guest.state())).toEqual(chosen);
+  host.send({type:'teamMode',mode:'random'});await expect.poll(()=>guest.state().teamMode).toBe('random');
+  expect(guest.state().players.every((p:any)=>p.team===null&&p.role===null)).toBe(true);
+  host.send({type:'teamMode',mode:'choose'});await expect.poll(()=>guest.state().teamMode).toBe('choose');
+  expect(guest.state().players.every((p:any)=>p.team===null)).toBe(true);
+ } finally {for(const c of [...clients,guest])c.ws.close();}
+},30000);
+
+it('counts only current teammates’ nominations and awards the spymaster role without exposing the key', async () => {
+ const stub=ns.get(ns.idFromName('spymaster-nominations'));
+ await stub.fetch('https://test/create',{method:'POST',body:JSON.stringify({roomCode:'VOTE'})});
+ const clients=[];
+ for(let i=0;i<4;i++){
+  const client=await connect('tg_'+(301+i),stub);clients.push(client);client.send({type:'join'});
+  await expect.poll(()=>client.state()?.players.length).toBe(i+1);
+ }
+ const [host,red,blue,other]=clients;
+ const guest=await connect('guest_voter',stub);
+ const error=async(c:typeof host,part:string)=>await expect.poll(()=>c.frames.some(f=>f.type==='error'&&f.message.includes(part))).toBe(true);
+ const vote=(c:typeof host,team:string,playerId:string|null)=>c.send({type:'nominateSpymaster',team,playerId});
+ try {
+  vote(host,'red','tg_302');await error(host,'Choose teams');
+  host.send({type:'teamMode',mode:'choose'});
+  await expect.poll(()=>other.state()?.teamMode).toBe('choose');
+  for(const [i,c] of clients.entries()){
+   const team=i<2?'red':'blue';
+   c.send({type:'pickTeam',team});
+   await expect.poll(()=>c.state()?.you.team).toBe(team);
+  }
+  vote(guest,'red','tg_302');await error(guest,'Join a team');
+  vote(host,'red','tg_303');await error(host,'your own team');
+  vote(host,'blue','tg_303');await error(host,'Your team changed');
+  const staleRevision=host.state().revision;
+  vote(host,'red','tg_302');
+  await expect.poll(()=>host.state()?.spymasterNomination?.vote).toBe('tg_302');
+  expect(guest.state().spymasterNomination).toBeUndefined();
+  expect(blue.state().spymasterNomination.counts).toEqual({});
+  red.send({type:'pickTeam',team:'blue'});
+  await expect.poll(()=>host.state()?.spymasterNomination?.vote).toBeNull();
+  red.send({type:'pickTeam',team:'red'});
+  await expect.poll(()=>red.state()?.you.team).toBe('red');
+  vote(red,'red','tg_302');
+  vote(blue,'blue','tg_303');
+  await expect.poll(()=>host.state()?.spymasterNomination?.counts).toEqual({tg_302:1});
+  await expect.poll(()=>blue.state()?.spymasterNomination?.vote).toBe('tg_303');
+  vote(blue,'blue',null);
+  await expect.poll(()=>blue.state()?.spymasterNomination?.vote).toBeNull();
+  vote(other,'blue','tg_304');
+  await expect.poll(()=>blue.state()?.spymasterNomination?.counts).toEqual({tg_304:1});
+  host.send({type:'start',teamMode:'choose',revision:staleRevision});
+  await error(host,'Team setup changed');
+  host.send({type:'start',teamMode:'choose',revision:host.state().revision});
+  await expect.poll(()=>guest.state()?.game?.phase).toBe('clue');
+  expect(guest.state().players.filter((p:any)=>p.role==='spymaster').map((p:any)=>p.id)).toEqual(['tg_302','tg_304']);
+  expect(guest.state().game.cards.every((card:any)=>card.color===null)).toBe(true);
+  vote(host,'red','tg_301');await error(host,'only in the lobby');
+  host.send({type:'abandon'});
+  await expect.poll(()=>red.state()?.spymasterNomination?.vote).toBe('tg_302');
+  red.send({type:'leave'});
+  await expect.poll(()=>host.state()?.spymasterNomination?.counts).toEqual({});
+ } finally {for(const c of [...clients,guest])c.ws.close();}
+},30000);

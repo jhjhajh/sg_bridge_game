@@ -169,3 +169,70 @@ test('public AEO picker works for a touch host and the board survives reload', a
     await Promise.all(clients.map((c) => c.context.close()));
   }
 });
+
+test('host combines Choose teams with public AEO and players keep their sides', async ({ browser }) => {
+  test.setTimeout(90000);
+  const clients = [];
+  try {
+    const host = await client(browser, 'Pick Host', '', true);
+    clients.push(host);
+    await press(host, host.page.locator('#btn-create'));
+    await expect.poll(async () => (await state(host.page))?.players.length).toBe(1);
+    const room = (await state(host.page)).roomCode;
+    for (const name of ['Pick Bob', 'Pick Cara', 'Pick Dan', null]) clients.push(await client(browser, name, room));
+    const [alice, bob, cara, dan, guest] = clients;
+    const mode = host.page.getByLabel('Team setup', { exact: true });
+    await expect(mode).toHaveValue('random');
+    await expect(guest.page.getByLabel('Team setup', { exact: true })).toBeHidden();
+    await mode.selectOption('choose');
+    await expect(guest.page.locator('.wa-lobby-note')).toContainText('choose Red or Blue');
+    await expect(guest.page.getByRole('button', { name: 'Join Red' })).toBeHidden();
+    await expect(host.page.locator('#btn-start')).toBeDisabled();
+    for (const [c, side] of [[alice, 'Red'], [bob, 'Blue'], [cara, 'Red'], [dan, 'Blue']]) {
+      const pick = c.page.getByRole('button', { name: 'Join ' + side });
+      await press(c, pick);
+      await expect(pick).toHaveAttribute('aria-pressed', 'true');
+    }
+    await expect(host.page.locator('#lobby-roster')).toContainText('Red team · 2');
+    await expect(host.page.locator('#lobby-roster')).toContainText('Blue team · 2');
+    const redVote = host.page.getByLabel('Nominate a spymaster');
+    const blueVote = bob.page.getByLabel('Nominate a spymaster');
+    await expect(guest.page.getByLabel('Nominate a spymaster')).toBeHidden();
+    await expect(redVote.locator('option')).toHaveCount(3);
+    await expect(redVote.locator('option').filter({ hasText: 'Pick Bob' })).toHaveCount(0);
+    await redVote.selectOption({ label: 'Pick Cara · 0' });
+    await blueVote.selectOption({ label: 'Pick Dan · 0' });
+    await expect(cara.page.getByLabel('Nominate a spymaster').locator('option').filter({ hasText: 'Pick Cara' }))
+      .toContainText('· 1');
+    await expect(blueVote.locator('option:checked')).toHaveText('Pick Dan · 1');
+    await bob.page.reload();
+    await expect(bob.page.getByRole('button', { name: 'Join Blue' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(blueVote.locator('option:checked')).toHaveText('Pick Dan · 1');
+    await expect(host.page.locator('#btn-start')).toBeEnabled();
+    const packPicker = host.page.locator('#lobby-pack');
+    await packPicker.selectOption('aeo');
+    await expect(packPicker).toHaveValue('aeo');
+    await press(host, host.page.locator('#btn-start'));
+    await expect(guest.page.locator('#screen-game')).toHaveClass(/active/);
+    const guestBoard = (await state(guest.page)).game;
+    // The host and spectator receive the same round on separate sockets.
+    await expect.poll(async () => (await state(host.page))?.game?.id).toBe(guestBoard.id);
+    const launched = await state(host.page);
+    expect(launched.pack).toBe('aeo');
+    expect(launched.players.filter(p => p.role === 'spymaster').map(p => p.name)).toEqual(['Pick Cara', 'Pick Dan']);
+    expect(guestBoard.cards.every(card => card.color === null)).toBe(true);
+    await expect(cara.page.locator('#wa-you')).toContainText('spymaster');
+    await expect(dan.page.locator('#wa-you')).toContainText('spymaster');
+    const words = launched.game.cards.map((card) => card.word);
+    expect(new Set(words).size).toBe(25);
+    for (const [key, count] of [['themed', 15], ['technology', 6], ['wildcards', 4]]) {
+      expect(words.filter((word) => PUBLIC_AEO_DECK[key].includes(word))).toHaveLength(count);
+    }
+    expect(launched.players.map((p) => [p.name, p.team])).toEqual([
+      ['Pick Host', 'red'], ['Pick Bob', 'blue'], ['Pick Cara', 'red'], ['Pick Dan', 'blue'],
+    ]);
+    for (const c of clients) expect(c.errors).toEqual([]);
+  } finally {
+    for (const c of clients) await c.context.close();
+  }
+});

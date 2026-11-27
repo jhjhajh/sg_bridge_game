@@ -24,13 +24,22 @@ const initial = () => ({
 const frames = (page) => page.evaluate(() => framesSent.map((s) => { try { return JSON.parse(s); } catch { return {}; } }));
 const push = (page, state) => page.evaluate((s) => fakeSocket.push(s), state);
 
-async function setup(page, state = initial()) {
+async function setup(page, state = initial(), { legacyLobby = false, legacyNominations = false } = {}) {
   await page.route('**/*', async (route) => {
     const url = new URL(route.request().url());
     if (url.pathname === '/api/me') return route.fulfill({ json: { displayName: 'Alex' } });
     if (url.pathname === '/api/config') return route.fulfill({ json: { botUsername: 'test_bot' } });
     const file = { '/wordagents/': 'wordagents/index.html', '/wordagents/wordagents.js': 'wordagents/wordagents.js', '/wordagents/wordagents.css': 'wordagents/wordagents.css', '/style.css': 'style.css', '/fc-auth.js': 'fc-auth.js', '/fc-host.js': 'fc-host.js' }[url.pathname];
-    if (file) return route.fulfill({ body: fs.readFileSync(path.join(root, file)), contentType: file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
+    if (file) {
+      let body = fs.readFileSync(path.join(root, file), 'utf8');
+      if (legacyLobby && file === 'wordagents/index.html') {
+        body = body.replace(/<div id="lobby-team-(?:picker|choices)"[^>]*>[\s\S]*?<\/div>/g, '');
+      }
+      if (legacyNominations && file === 'wordagents/index.html') {
+        body = body.replace(/<div id="lobby-spymaster-picker"[^>]*>[\s\S]*?<\/div>/, '');
+      }
+      return route.fulfill({ body, contentType: file.endsWith('.js') ? 'application/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html' });
+    }
     return route.abort();
   });
   await page.addInitScript((first) => {
@@ -346,3 +355,54 @@ test('AEO labels preserve case, wrap at narrow widths, and block normalized boar
   await page.locator('#clue-input').fill('creamery');
   await expect(page.locator('#clue-error')).toHaveText('Too close to Ice-Cream, which is still on the board.');
 });
+
+
+test('a cached lobby page still works when the team-setup script is newer', async ({ page }) => {
+  const lobby = initial();
+  lobby.game = null;
+  lobby.teamMode = 'random';
+  lobby.players = lobby.players.map(player => ({ ...player, team: null, role: null }));
+  lobby.you = { ...lobby.you, team: null, role: null };
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await setup(page, lobby, { legacyLobby: true });
+  await expect(page.locator('#lobby-roster .wa-member')).toHaveCount(4);
+  await expect(page.locator('#btn-start')).toBeEnabled();
+  expect(errors).toEqual([]);
+});
+
+function nominationLobby() {
+  const lobby = initial();
+  lobby.game = null;
+  lobby.teamMode = 'choose';
+  lobby.you.role = null;
+  lobby.players = lobby.players.map(player => ({ ...player, role: null }));
+  lobby.spymasterNomination = { vote: 'p2', counts: { p2: 1 } };
+  return lobby;
+}
+
+test('cached Choose teams lobby explains how to get the missing nomination picker', async ({ page }) => {
+  await setup(page, nominationLobby(), { legacyNominations: true });
+  await expect(page.locator('#lobby-roster .wa-member')).toHaveCount(4);
+  await expect(page.locator('#btn-start')).toBeEnabled();
+  await expect(page.locator('#screen-lobby .wa-lobby-note')).toContainText('Refresh');
+  await expect(page.locator('#lobby-spymaster-vote')).toHaveCount(0);
+});
+
+for (const width of [320, 390]) {
+  test(`long candidate names keep the nomination picker within the ${width}px lobby`, async ({ page }) => {
+    const lobby = nominationLobby();
+    lobby.players[1].name = 'W'.repeat(64);
+    await page.setViewportSize({ width, height: 740 });
+    await setup(page, lobby);
+    await expect(page.locator('#lobby-spymaster-vote option:checked')).toHaveText('W'.repeat(64) + ' · 1');
+    const rects = await page.locator('#lobby-spymaster-picker').evaluate(picker => {
+      const outer = picker.getBoundingClientRect();
+      return [...picker.children].map(child => {
+        const rect = child.getBoundingClientRect();
+        return rect.left >= outer.left - 1 && rect.right <= outer.right + 1;
+      });
+    });
+    expect(rects).toEqual([true, true, true]);
+  });
+}
