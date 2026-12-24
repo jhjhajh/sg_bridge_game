@@ -1,4 +1,6 @@
 // Pure, server-side implementation of the tabletop rules. Card order is private.
+import { secureRandom } from '../random';
+
 export type ActionType = 'freeze' | 'flipThree' | 'secondChance';
 export type Card = { type: 'number'; value: number } | { type: 'bonus'; value: number }
   | { type: ActionType | 'double' };
@@ -52,7 +54,7 @@ export function buildDeck(): Card[] {
 function shuffle(cards: Card[]): Card[] {
   const ordered = cards.slice();
   for (let i = ordered.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(secureRandom() * (i + 1));
     [ordered[i], ordered[j]] = [ordered[j], ordered[i]];
   }
   return ordered;
@@ -96,7 +98,7 @@ function startRound(game: Game): void {
   advance(game);
 }
 
-export function newGame(ids: string[], drawOrder?: Card[], dealer = Math.floor(Math.random() * ids.length)): Game {
+export function newGame(ids: string[], drawOrder?: Card[], dealer = Math.floor(secureRandom() * ids.length)): Game {
   if (ids.length < 3 || ids.length > 12 || new Set(ids).size !== ids.length) throw new Error('Flip 7 needs 3–12 distinct players.');
   if (!Number.isInteger(dealer) || dealer < 0 || dealer >= ids.length) throw new Error('Invalid dealer.');
   const game: Game = {

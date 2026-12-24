@@ -1,3 +1,5 @@
+import { secureRandom } from '../random';
+
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 10;
 export const END_SCORE = 66;
@@ -20,7 +22,7 @@ export const bullheads = (n: number) => n === 55 ? 7 : n % 11 === 0 ? 5 : n % 10
 function shuffleDeck(): number[] {
   const cards = Array.from({ length: 104 }, (_, i) => i + 1);
   for (let i = cards.length - 1; i > 0; --i) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(secureRandom() * (i + 1));
     [cards[i], cards[j]] = [cards[j], cards[i]];
   }
   return cards;

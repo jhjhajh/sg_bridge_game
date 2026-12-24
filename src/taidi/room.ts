@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../types';
 import { normalizePlayerName } from '../player-name';
+import { secureRandom } from '../random';
 import { newGame, playCards, pass, MIN_PLAYERS, MAX_PLAYERS, type TaiDiGame, type Rng } from './engine';
 import { recordTaiDiGame, type RatingChange } from './db';
 import { sendMessage, isChatMember, escapeHtml } from '../telegram';
@@ -37,8 +38,8 @@ interface RoomState {
   game: TaiDiGame | null;
   gameNo: number;
   gameId: string | null;
-  /** Seeded PRNG state, so shuffles are reproducible from a seed (dev/test can pin it at create). */
-  rngState: number;
+  /** Dev/test only: makes shuffles reproducible. Absent in real rooms, which shuffle with secureRandom. */
+  testSeed?: number;
   /** Rating result of the most recent rated game. */
   lastRating: { gameId: string; changes: SeatRating[] } | null;
   ratedGameId: string | null;
@@ -59,11 +60,12 @@ interface Session {
   name: string | null;
 }
 
-/** mulberry32: small, fast, good enough for card shuffles. Advances state.rngState in place. */
+/** Cryptographic, unless a dev/test seed is pinned: then mulberry32, advancing state.testSeed in place. */
 function roomRng(state: RoomState): Rng {
+  if (state.testSeed === undefined) return secureRandom;
   return () => {
-    state.rngState = (state.rngState + 0x6d2b79f5) | 0;
-    let t = state.rngState;
+    state.testSeed = (state.testSeed! + 0x6d2b79f5) | 0;
+    let t = state.testSeed;
     t = Math.imul(t ^ (t >>> 15), t | 1);
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
@@ -105,9 +107,8 @@ export class TaiDiRoom extends DurableObject {
       const { roomCode, seed, groupId, groupName, origin } = (await request.json()) as {
         roomCode: string; seed?: number; groupId?: string | null; groupName?: string | null; origin?: string | null;
       };
-      const rngState = Number.isInteger(seed) ? Number(seed) : crypto.getRandomValues(new Uint32Array(1))[0] | 0;
       const state: RoomState = {
-        roomCode, players: [], hostId: null, game: null, gameNo: 0, gameId: null, rngState, lastRating: null, ratedGameId: null,
+        roomCode, players: [], hostId: null, game: null, gameNo: 0, gameId: null, testSeed: Number.isInteger(seed) ? seed : undefined, lastRating: null, ratedGameId: null,
         groupId: groupId ?? null, groupName: groupName ?? null, origin: origin ?? null, idleSince: Date.now(), kickedIds: [],
       };
       await this.save(state);
@@ -409,10 +410,7 @@ export class TaiDiRoom extends DurableObject {
 
   private async getState(): Promise<RoomState | null> {
     const state = (await this.ctx.storage.get<RoomState>('state')) ?? null;
-    if (state) {
-      state.rngState ??= crypto.getRandomValues(new Uint32Array(1))[0] | 0;
-      state.kickedIds ??= [];
-    }
+    if (state) state.kickedIds ??= [];
     return state;
   }
 
