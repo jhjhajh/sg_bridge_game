@@ -112,7 +112,7 @@ See [deployment](docs/deployment.md) for the workflow and rollout checkpoint.
 
 **WebSocket flow:** Clients send room/session information and a saved token when available. The Worker verifies identity, forwards to the game's DO, and the room accepts with `ctx.acceptWebSocket()` (hibernation API), serializing session attachments for reconnect/rehydration. Client-supplied names/IDs do not replace verified identity.
 
-**Inactivity cleanup:** Empty Bridge rooms use a five-minute alarm. Regicide uses 30 minutes and preserves pending result work until successful persistence.
+**Inactivity cleanup:** Empty Bridge rooms use a five-minute alarm (30 minutes for a new room nobody opens, 24 hours if it is linked to a group). Regicide uses 30 minutes and preserves pending result work until successful persistence.
 
 ### WebSocket Protocol
 
@@ -159,6 +159,7 @@ remain separately authored.
 - `/newgame` is **not** a Bridge alias. Buttons use `callback_data=newgame:<id>`; selection callbacks are acknowledged before room creation in the originating group. Unsupported/private selections are acknowledged without creating rooms.
 - The registered "/" menu is `newgame`, `leaderboard`, `help`, managed from code with `setMyCommands` for group chats. Typed game shortcuts remain supported but need not appear in that menu. Game additions do not need a manual BotFather command-menu update; webhook/domain changes remain intentional bot-owner operations.
 - Group Regicide joins verify membership. Non-members can play and be rated globally but are flagged "⚠️ not in group" and excluded from `regicide_group_stats`. Lobby/start/result posts go to the linked group.
+- `/api/create` with a `groupId` needs a signed-in member of that group (checked with the Bot API) and announces under the profile name; `/api/send-group-invite` needs a player or spectator of the room, once per 30 s. Rooms never overwrite a code in use (409; the Worker retries).
 - Escape user-controlled names in HTML bot messages. Keep games' ratings and group boards separate.
 - `tests/telegram.test.ts` and `tests/ui/telegram-live.pw.js` cover parsing/local webhook behavior with Bot API calls captured via Miniflare `outboundService`; they do not establish real Telegram/WebView compatibility. See [testing](docs/testing.md) for chooser/callback regression requirements.
 

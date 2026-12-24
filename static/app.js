@@ -3177,6 +3177,7 @@ $('btn-create').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/create', { method: 'POST' });
     const data = await res.json();
+    if (!res.ok) { notify(data.error || 'Failed to create game'); return; }
     setRoomCode(data.roomCode);
     setJoinRole('player');
     showScreen('screen-lobby');
@@ -3199,10 +3200,11 @@ $('btn-create-group').addEventListener('click', async () => {
   try {
     const res = await fetch('/api/create', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ groupId, groupName, sendInvite: true, fromName: playerName }),
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({ groupId, groupName, sendInvite: true }),
     });
     const data = await res.json();
+    if (!res.ok) { notify(data.error || 'Failed to create game'); return; }
     setRoomCode(data.roomCode);
     setJoinRole('player');
     showScreen('screen-lobby');
@@ -3253,11 +3255,17 @@ $('btn-send-tg').addEventListener('click', async () => {
   const originalHTML = btn.innerHTML;
   btn.disabled = true;
   try {
-    await fetch('/api/send-group-invite', {
+    const res = await fetch('/api/send-group-invite', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
       body: JSON.stringify({ room: roomCode }),
     });
+    if (!res.ok) {
+      const { error } = await res.json().catch(() => ({}));
+      notify(error || 'Could not invite the group');
+      btn.disabled = false;
+      return;
+    }
     btn.textContent = 'Sent!';
     setTimeout(() => { btn.innerHTML = originalHTML; btn.disabled = false; }, 2000);
   } catch {
