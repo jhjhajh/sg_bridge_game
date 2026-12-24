@@ -668,21 +668,21 @@ export default {
       const roomCode = url.searchParams.get('room');
       if (!roomCode) return new Response('Missing room code', { status: 400 });
 
-      // If a JWT token is present and valid, override playerId with the stable tg_ id
-      const token = url.searchParams.get('token');
-      let forwardRequest = request;
-      if (token) {
-        const claims = await verifyJwt(token, env.JWT_SECRET);
-        if (claims) {
-          const newUrl = new URL(request.url);
-          newUrl.searchParams.set('playerId', `tg_${claims.sub}`);
-          newUrl.searchParams.delete('token'); // don't forward the token to the DO
-          forwardRequest = new Request(newUrl.toString(), request);
-        }
+      // Only a verified JWT yields a tg_ id (which the room requires to take a seat, watch or be rated).
+      // A caller-supplied playerId is confined to the guest_ namespace, as in the other games.
+      const forward = new URL(request.url);
+      const token = forward.searchParams.get('token');
+      const claims = token ? await verifyJwt(token, env.JWT_SECRET) : null;
+      forward.searchParams.delete('token'); // never forward credentials to the room
+      if (claims) {
+        forward.searchParams.set('playerId', `tg_${claims.sub}`);
+      } else {
+        const guest = (forward.searchParams.get('playerId') ?? '').replace(/[^A-Za-z0-9-]/g, '').slice(0, 64);
+        forward.searchParams.set('playerId', `guest_${guest || crypto.randomUUID()}`);
       }
 
       const stub = env.GAME_ROOM.getByName(roomCode);
-      return stub.fetch(forwardRequest);
+      return stub.fetch(new Request(forward.toString(), request));
     }
 
     if (url.pathname === '/api/telegram' && request.method === 'POST') {
