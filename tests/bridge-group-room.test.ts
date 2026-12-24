@@ -48,16 +48,18 @@ describe('Bridge room creation', () => {
     expect((await create(room, 'UNUSED', groupId)).status).toBe(200); // the code is free again
   });
 
-  it('keeps an open room when that first alarm fires, and still cleans up after the last player leaves', async () => {
+  it('drops that timer once someone opens the room, so leaving still allows the usual five minutes', async () => {
     const room = await harness.room('OPEN');
     await create(room, 'OPEN');
     const ws = await join(room, 'tg_101', 'Ann');
-    await room.fetch('https://room.test/__retry');
+    expect((await readRoom(room)).alarm).toBeNull();
+    await room.fetch('https://room.test/__retry'); // no alarm removes a room with a player in it
     expect((await readRoom(room)).state.players).toHaveLength(1);
+    const left = Date.now();
     ws.close(1000);
-    const { alarm } = await waitFor(() => readRoom(room), ({ state }) => !state.players[0].connected);
-    const due = (await waitFor(() => readRoom(room), (r) => r.alarm !== null && r.alarm < Date.now() + 5 * 60_000 + 1000)).alarm ?? alarm!;
-    expect(due - Date.now()).toBeLessThanOrEqual(5 * 60_000);
+    const { alarm } = await waitFor(() => readRoom(room), (r) => r.alarm !== null);
+    expect(alarm! - left).toBeGreaterThanOrEqual(5 * 60_000);
+    expect(alarm! - left).toBeLessThan(5 * 60_000 + 10_000);
   });
 });
 

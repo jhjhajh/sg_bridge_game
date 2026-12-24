@@ -28,9 +28,11 @@ const COMPLETION_RETRY_MS = 60_000;
 const COMPLETION_RETRY_MAX_MS = 30 * 60_000;
 // The shadow rating is a trial: stop retrying a hand after this many failures.
 const SHADOW_MAX_ATTEMPTS = 10;
-// How long a room waits for its first player. Group links stay usable for a day.
+// How long a room waits for its first visitor. Group links stay usable for a day.
 const UNUSED_ROOM_MS = 30 * 60_000;
 const UNUSED_GROUP_ROOM_MS = 24 * 60 * 60_000;
+// Set until that first visitor arrives; kept out of 'state' like the snapshot.
+const UNOPENED_KEY = 'unopened';
 // When the group was last invited from the lobby; kept out of 'state' like the snapshot.
 const GROUP_INVITE_KEY = 'groupInviteAt';
 const GROUP_INVITE_COOLDOWN_MS = 30_000;
@@ -62,8 +64,8 @@ export class GameRoom extends DurableObject {
       if (await this.getState()) return Response.json({ ok: false }, { status: 409 });
       const { roomCode, groupId, groupName, origin } = (await request.json()) as { roomCode: string; groupId?: string | null; groupName?: string | null; origin?: string | null };
       const state = this.createInitialState(roomCode, groupId ?? null, groupName ?? null, origin ?? null);
-      await this.ctx.storage.put({ state, [CHAT_HISTORY_KEY]: createChatHistory(roomCode) });
-      // Nobody may ever open this room, so book its cleanup now. Any later alarm replaces this one.
+      await this.ctx.storage.put({ state, [CHAT_HISTORY_KEY]: createChatHistory(roomCode), [UNOPENED_KEY]: true });
+      // Nobody may ever open this room, so book its cleanup now. The first visitor cancels it.
       await this.ctx.storage.setAlarm(Date.now() + (groupId ? UNUSED_GROUP_ROOM_MS : UNUSED_ROOM_MS));
       return Response.json({ ok: true });
     }
@@ -116,6 +118,8 @@ export class GameRoom extends DurableObject {
       this.ctx.acceptWebSocket(server);
       server.serializeAttachment(info);
       this.sessions.set(server, info);
+      // Left in place, that timer could remove the room seconds after a brief disconnect.
+      if (await this.ctx.storage.delete(UNOPENED_KEY)) await this.ctx.storage.deleteAlarm();
 
       const state = await this.getState();
       if (state) {
