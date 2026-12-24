@@ -166,6 +166,7 @@ export class TaiDiRoom extends DurableObject {
     if (!session || typeof message !== 'string') return;
     let msg: TaiDiClientMessage;
     try { msg = JSON.parse(message); } catch { return; }
+    if (!msg || typeof msg !== 'object') return;
     const state = await this.getState();
     if (!state) return;
 

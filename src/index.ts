@@ -776,7 +776,7 @@ export default {
       const claims = await getAuthClaims(request, env.JWT_SECRET);
       if (!claims) return Response.json({ error: 'Unauthorized' }, { status: 401 });
       const limitRaw = Number(url.searchParams.get('limit') ?? '20');
-      const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 20, 1), 100);
+      const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? Math.trunc(limitRaw) : 20, 1), 100);
       const beforeRaw = url.searchParams.get('before');
       const before = beforeRaw && Number.isFinite(Number(beforeRaw)) ? Number(beforeRaw) : null;
       const games = await listUserGames(env.DB, Number(claims.sub), limit, before);
@@ -789,8 +789,9 @@ export default {
       if (match && request.method === 'GET') {
         const claims = await getAuthClaims(request, env.JWT_SECRET);
         if (!claims) return Response.json({ error: 'Unauthorized' }, { status: 401 });
-        const gameId = decodeURIComponent(match[1]);
-        const replay = await getGameReplay(env.DB, gameId, Number(claims.sub));
+        let gameId = '';
+        try { gameId = decodeURIComponent(match[1]); } catch { /* malformed escape: no such game */ }
+        const replay = gameId ? await getGameReplay(env.DB, gameId, Number(claims.sub)) : null;
         if (!replay) return Response.json({ error: 'Not found' }, { status: 404 });
         return Response.json(replay);
       }
@@ -829,8 +830,8 @@ export default {
       const claims = await getAuthClaims(request, env.JWT_SECRET);
       if (!claims) return Response.json({ error: 'Login required to bet' }, { status: 401 });
 
-      const body = await request.json<{ room: string; prediction: string; watchedSeat: number }>().catch(() => null);
-      if (!body?.room || !body.prediction) {
+      const body = await request.json<{ room?: unknown; prediction?: unknown; watchedSeat?: unknown } | null>().catch(() => null);
+      if (typeof body?.room !== 'string' || !body.room || !body.prediction) {
         return Response.json({ error: 'Missing room or prediction' }, { status: 400 });
       }
       if (body.prediction !== 'win' && body.prediction !== 'lose') {
@@ -839,9 +840,11 @@ export default {
 
       const room = body.room.toUpperCase();
       const stub = env.GAME_ROOM.getByName(room);
-      const phaseRes = await stub.fetch(new Request('https://internal/phase'));
-      const { phase, gameId } = await phaseRes.json<{ phase: string | null; gameId: string | null }>();
+      const phaseRes = await stub.fetch(new Request(`https://internal/phase?playerId=tg_${claims.sub}`));
+      const { phase, gameId, seated } = await phaseRes.json<{ phase: string | null; gameId: string | null; seated: boolean }>();
 
+      // Bets are for spectators: a player can influence the result.
+      if (seated) return Response.json({ error: 'Players cannot bet on their own hand' }, { status: 403 });
       if (phase !== 'bidding') {
         return Response.json({ error: 'Bets can only be placed during the bidding phase' }, { status: 409 });
       }
@@ -855,8 +858,8 @@ export default {
         gameId,
         `tg_${claims.sub}`,
         displayName,
-        body.watchedSeat ?? -1,
-        body.prediction as 'win' | 'lose',
+        Number.isInteger(body.watchedSeat) ? body.watchedSeat as number : -1,
+        body.prediction,
       );
 
       if (!result.ok) return Response.json({ error: result.reason }, { status: 409 });

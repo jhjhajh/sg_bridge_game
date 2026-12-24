@@ -19,6 +19,11 @@ const DECK_OF_52: Card[] = (() => {
   return deck;
 })();
 
+/** Whether a value sent by a client names one of the 52 cards, e.g. "10 ♠". */
+export function isCard(card: unknown): card is string {
+  return DECK_OF_52.some((c) => `${c.value} ${c.suit}` === card);
+}
+
 export function getValueFromNum(num: number): string {
   if (num === 14) return 'A';
   if (num === 13) return 'K';
