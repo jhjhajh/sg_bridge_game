@@ -39,6 +39,29 @@ describe('parseUpdate', () => {
     expect(parseUpdate({})).toBeNull();
   });
 
+  it.each(['-100123', '-100123" data-x="1', 1.5, 0, Number.NaN, null, undefined, {}, [-100123]])('ignores a chat id that is not a Telegram integer: %s', (id) => {
+    const forged = update('/newbridge');
+    (forged.message.chat as { id: unknown }).id = id;
+    expect(parseUpdate(forged)).toBeNull();
+    const choice = selection('newgame:bridge');
+    (choice.callback_query.message.chat as { id: unknown }).id = id;
+    expect(parseGameSelection(choice)?.command).toBeNull();
+  });
+
+  it.each(['42', 0, -42, 4.2, null, undefined])('ignores a sender id that is not a Telegram user: %s', (id) => {
+    const forged = update('/newbridge');
+    (forged.message.from as { id: unknown }).id = id;
+    expect(parseUpdate(forged)).toBeNull();
+  });
+
+  it('names a group without a usable title', () => {
+    for (const title of [undefined, null, 7, { text: 'Card Club' }]) {
+      const untitled = update('/newbridge');
+      (untitled.message.chat as { title: unknown }).title = title;
+      expect(parseUpdate(untitled)?.groupName).toBe('Group');
+    }
+  });
+
   it('menu commands follow Telegram naming rules and are all understood', () => {
     for (const { command, description } of BOT_COMMANDS) {
       expect(command).toMatch(/^[a-z0-9_]{1,32}$/);

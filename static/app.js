@@ -1158,7 +1158,7 @@ function createCardEl(value, suit, opts = {}) {
   }
   if (opts.trumpFire) div.classList.add('card-trump-fire');
   if (opts.partnerGlow) div.classList.add('card-partner-glow');
-  div.innerHTML = `<span class="card-value">${value}</span><span class="card-suit">${suit}</span>`;
+  div.innerHTML = `<span class="card-value">${esc(value)}</span><span class="card-suit">${esc(suit)}</span>`;
   if (opts.onClick && !opts.disabled) {
     div.addEventListener('click', () => opts.onClick(value, suit));
   }
@@ -3097,10 +3097,9 @@ function renderGameOver(s) {
 }
 
 // --- Utils ---
+/** Escapes text for HTML content and for quoted attribute values. Null and undefined render as nothing. */
 function esc(str) {
-  const div = document.createElement('div');
-  div.textContent = str;
-  return div.innerHTML;
+  return String(str ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function setRoomCode(code) {
