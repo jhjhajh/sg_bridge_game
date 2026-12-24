@@ -95,6 +95,8 @@ The Python files, `bot/`, `game/`, `requirements.txt`, Docker files and
   `players` and `emoji`; button data is `newgame:<id>`. Selection callbacks
   are acknowledged before creating a room in the originating group;
   unsupported/private selections are acknowledged without creating rooms.
+  From the website, linking a Bridge room to a group takes a signed-in member
+  of that group; the lobby invite takes someone in the room and has a cooldown.
   Typed `/newbridge`, `/newregicide` and `/newtaidi` shortcuts remain, as do
   `/newregicidegame` and `/newtaidigame`. The registered menu is `newgame`, `leaderboard`, `help`.
   Static hub tiles are still authored in `static/index.html`; the catalog

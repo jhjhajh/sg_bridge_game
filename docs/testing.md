@@ -62,6 +62,7 @@ The final repeat is the hand-layout suite, not every browser test in 2.5D.
 | Missing Tai Di schema | `0012_taidi.sql` deliberately skipped: gameplay still finishes, Tai Di board/stats stay empty and Bridge remains available |
 | Missing Regicide schema | `0011_regicide.sql` deliberately skipped: gameplay still finishes, Regicide board/stats stay empty and Bridge room creation/bot board remain available |
 | Real local chat | Two browser clients, desktop/mobile, composer send, reconnect replay, order, duplicate joins, empty messages, latest 50, room changes and delayed old-socket frames |
+| Bridge group rooms | `tests/bridge-group-router.test.ts` runs the real Worker router with spied rooms and Bot API: only a signed-in group member may link a room to a group, the announcement uses the escaped profile name and outlives the response, malformed bodies are harmless and a taken code is retried. `tests/bridge-group-room.test.ts` uses the real room in local workerd: a second create returns 409 and leaves the room intact, unopened rooms are cleaned up, invites need someone in the room and respect the cooldown, and names are escaped in every bot post. `tests/ui/group-invite-live.pw.js` drives the home button and lobby invite in Chromium with captured Bot API calls. No calls reach Telegram |
 | Browser input / layout | Classic/2.5D, CDP dragging on a scrollable page, finger attachment and damped swing, felt-edge hit testing, single table drop, hand/outside return, pending/illegal/out-of-turn guards, cancellation, resize/blur/scroll, reconnect while dragging, stable hand DOM, typography, keyboard focus, reduced motion and responsive lobby actions |
 | Chat fixtures | Snapshot/live races, duplicate replay, scroll position while trimming, newest-message following, long names/text, IME/repeat/offline drafts and synthetic captures; these are not live-server evidence |
 
@@ -105,6 +106,7 @@ the `newgame`/`leaderboard`/`help` command menu. Static hub tiles and the typed
 | 4230 | Telegram chooser/live webhook with outbound capture (replaces the earlier suite's 4220) |
 | 4232 | Bridge seasons live Worker (clock pinned inside Season 2) |
 | 4234 | Bridge live update recovery Worker |
+| 4236 | Bridge group links and lobby invites with outbound capture |
 | 4242 | Connect 4 review smoke and reconnect cases |
 | 4243 | Connect 4 nested-modal live Worker |
 | 4245 | Omok live game, touch/keyboard, recovery and lobby integration |

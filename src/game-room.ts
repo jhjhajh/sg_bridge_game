@@ -6,7 +6,7 @@ import { getGodBotBid, getGodBotPartnerCard, getGodBotCard } from './god-bot';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { getSeasonStanding } from './season-db';
 import { bridgeNow, isLegacySeasonId, seasonAt, seasonById, skillSystemFor } from './seasons';
-import { sendMessage, isChatMember } from './telegram';
+import { sendMessage, isChatMember, escapeHtml } from './telegram';
 import { persistRatedResult } from './stats-db';
 import { insertGameHands, persistGameLog } from './game-logging';
 import { settleBetsAndUpdateElo } from './betting-db';
@@ -28,6 +28,12 @@ const COMPLETION_RETRY_MS = 60_000;
 const COMPLETION_RETRY_MAX_MS = 30 * 60_000;
 // The shadow rating is a trial: stop retrying a hand after this many failures.
 const SHADOW_MAX_ATTEMPTS = 10;
+// How long a room waits for its first player. Group links stay usable for a day.
+const UNUSED_ROOM_MS = 30 * 60_000;
+const UNUSED_GROUP_ROOM_MS = 24 * 60 * 60_000;
+// When the group was last invited from the lobby; kept out of 'state' like the snapshot.
+const GROUP_INVITE_KEY = 'groupInviteAt';
+const GROUP_INVITE_COOLDOWN_MS = 30_000;
 
 export class GameRoom extends DurableObject {
   sessions: Map<WebSocket, SessionInfo>;
@@ -52,22 +58,33 @@ export class GameRoom extends DurableObject {
     const url = new URL(request.url);
 
     if (url.pathname === '/create' && request.method === 'POST') {
+      // Never overwrite a room that already uses this code; the Worker tries another one.
+      if (await this.getState()) return Response.json({ ok: false }, { status: 409 });
       const { roomCode, groupId, groupName, origin } = (await request.json()) as { roomCode: string; groupId?: string | null; groupName?: string | null; origin?: string | null };
       const state = this.createInitialState(roomCode, groupId ?? null, groupName ?? null, origin ?? null);
       await this.ctx.storage.put({ state, [CHAT_HISTORY_KEY]: createChatHistory(roomCode) });
+      // Nobody may ever open this room, so book its cleanup now. Any later alarm replaces this one.
+      await this.ctx.storage.setAlarm(Date.now() + (groupId ? UNUSED_GROUP_ROOM_MS : UNUSED_ROOM_MS));
       return Response.json({ ok: true });
     }
 
     if (url.pathname === '/send-group-invite' && request.method === 'POST') {
-      const { origin } = (await request.json()) as { origin: string };
+      // The Worker sets playerId only from a verified sign-in.
+      const { origin, playerId } = (await request.json()) as { origin: string; playerId: string };
       const state = await this.getState();
-      if (state?.groupId) {
-        sendMessage(
-          (this.env as Env).TELEGRAM_BOT_TOKEN,
-          state.groupId,
-          `🃏 Join the game → ${origin}/bridge/#${state.roomCode}`,
-        ).catch(() => {});
+      if (!state?.groupId) return Response.json({ error: 'This room is not linked to Telegram.' }, { status: 404 });
+      if (![...state.players, ...state.spectators].some((p) => p.id === playerId)) {
+        return Response.json({ error: 'Join the room before inviting the group.' }, { status: 403 });
       }
+      const lastInvite = (await this.ctx.storage.get<number>(GROUP_INVITE_KEY)) ?? 0;
+      const wait = Math.ceil((lastInvite + GROUP_INVITE_COOLDOWN_MS - Date.now()) / 1000);
+      if (wait > 0) return Response.json({ error: `The group was just invited. Please wait ${wait}s.` }, { status: 429 });
+      await this.ctx.storage.put(GROUP_INVITE_KEY, Date.now());
+      this.ctx.waitUntil(sendMessage(
+        (this.env as Env).TELEGRAM_BOT_TOKEN,
+        state.groupId,
+        `🃏 Join the game → ${origin}/bridge/#${state.roomCode}`,
+      ));
       return Response.json({ ok: true });
     }
 
@@ -326,7 +343,7 @@ export class GameRoom extends DurableObject {
             this.ctx.waitUntil(sendMessage(
               (this.env as Env).TELEGRAM_BOT_TOKEN,
               state.groupId,
-              `<a href="tg://user?id=${targetTgId}">${originalPlayerName}</a>, you were away for 90 seconds and have been replaced by a bot. Rejoin anytime to take back your seat. 🤖`,
+              `<a href="tg://user?id=${targetTgId}">${escapeHtml(originalPlayerName)}</a>, you were away for 90 seconds and have been replaced by a bot. Rejoin anytime to take back your seat. 🤖`,
             ));
           }
           needsSave = true;
@@ -827,13 +844,13 @@ export class GameRoom extends DurableObject {
 
     // Notify Telegram group on each new join
     if (state.groupId && state.origin) {
-      const playerNames = state.players.map((p) => p.name).join(', ');
+      const playerNames = state.players.map((p) => escapeHtml(p.name)).join(', ');
       const n = state.players.length;
       const joinLink = `${state.origin}/bridge/#${state.roomCode}`;
       sendMessage(
         (this.env as Env).TELEGRAM_BOT_TOKEN,
         state.groupId,
-        `👤 <b>${name}</b> joined the lobby! (${n}/4)\nPlayers: ${playerNames}\n🃏 Join → ${joinLink}`,
+        `👤 <b>${escapeHtml(name)}</b> joined the lobby! (${n}/4)\nPlayers: ${playerNames}\n🃏 Join → ${joinLink}`,
       ).catch(() => {});
     }
   }
@@ -963,7 +980,7 @@ export class GameRoom extends DurableObject {
       sendMessage(
         (this.env as Env).TELEGRAM_BOT_TOKEN,
         state.groupId,
-        `🔨 ${state.players[state.bidder].name} bid ${getBidFromNum(state.bid)}`,
+        `🔨 ${escapeHtml(state.players[state.bidder].name)} bid ${getBidFromNum(state.bid)}`,
       ).catch(() => {});
     }
 
@@ -2649,7 +2666,7 @@ export class GameRoom extends DurableObject {
     this.broadcast({ type: 'gameStart', turn: state.firstBidder });
     this.broadcastFullState(state);
     if (state.groupId) {
-      const names = state.players.map((p) => p.name).join(', ');
+      const names = state.players.map((p) => escapeHtml(p.name)).join(', ');
       const isPracticeStart = state.players.filter((p) => p.isBot).length >= 2;
       sendMessage(
         (this.env as Env).TELEGRAM_BOT_TOKEN,
@@ -2931,7 +2948,7 @@ export class GameRoom extends DurableObject {
         await sendMessage(
           (this.env as Env).TELEGRAM_BOT_TOKEN,
           state.groupId,
-          `<a href="tg://user?id=${targetTgId}">${target.name}</a>, you're being pinged in the game! 🎴`,
+          `<a href="tg://user?id=${targetTgId}">${escapeHtml(target.name)}</a>, you're being pinged in the game! 🎴`,
         );
       } catch (err) {
         senderWs.send(JSON.stringify({ type: 'error', message: 'Failed to send ping.' }));
