@@ -72,7 +72,8 @@ existing bindings/secrets. The public URL is `https://funcentral.vocs.io` (Custo
 Domain in `wrangler.toml`); keep `workers_dev = true` so the legacy
 `https://sgbridgegame.vocs.workers.dev` still serves `/api/*` while its pages
 forward to the public URL (`static/fc-host.js`).
-Required existing secrets are `JWT_SECRET` and `TELEGRAM_BOT_TOKEN`; the public
+Required secrets are `JWT_SECRET`, `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET`
+(the webhook's `secret_token`; `/api/telegram` rejects everything without it); the public
 username is `funCentral_bot`. Production `ALLOW_DEV_LOGIN` must be absent.
 
 DO migrations retain `GAME_ROOM`/`GameRoom` at `v1` and add

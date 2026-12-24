@@ -1,5 +1,5 @@
 import type { Env } from './types';
-import { verifyTelegramAuth, signJwt, verifyJwt } from './auth';
+import { verifyTelegramAuth, signJwt, verifyJwt, secretsMatch } from './auth';
 import { upsertUser, getUser, updateDisplayName, upsertGroup } from './db';
 import { sendMessage, isChatMember, parseUpdate, parseGameSelection, sendGameMenu, answerGameSelection, setBotCommands, escapeHtml, type TelegramCommand } from './telegram';
 import { GAME_CATALOG } from './games';
@@ -706,7 +706,16 @@ export default {
     }
 
     if (url.pathname === '/api/telegram' && request.method === 'POST') {
-      // Always respond 200 — Telegram retries on non-200
+      // Telegram repeats the setWebhook secret_token in this header. Check it before reading
+      // the update, and fail closed while the secret is not configured.
+      if (!env.TELEGRAM_WEBHOOK_SECRET) {
+        console.error('Telegram update rejected: TELEGRAM_WEBHOOK_SECRET is not set (see docs/deployment.md)');
+        return new Response('Webhook unavailable', { status: 503 });
+      }
+      if (!(await secretsMatch(request.headers.get('X-Telegram-Bot-Api-Secret-Token'), env.TELEGRAM_WEBHOOK_SECRET))) {
+        return new Response('Unauthorized', { status: 401 });
+      }
+      // Authenticated updates always get 200 — Telegram retries on non-200
       const body = await request.json().catch(() => null);
       const selection = parseGameSelection(body);
       const cmd = selection ? selection.command : parseUpdate(body);

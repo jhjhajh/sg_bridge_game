@@ -103,6 +103,8 @@ The Python files, `bot/`, `game/`, `requirements.txt`, Docker files and
   `/newregicidegame` and `/newtaidigame`. The registered menu is `newgame`, `leaderboard`, `help`.
   Static hub tiles are still authored in `static/index.html`; the catalog
   neither generates those tiles nor exposes an automated website endpoint.
+  `/api/telegram` accepts an update only with the `TELEGRAM_WEBHOOK_SECRET`
+  header ([webhook authentication](deployment.md#webhook-authentication)).
 - **Authority and visibility:** clients submit actions; rooms validate them
   and broadcast game-specific views. Seated players normally see only their
   own hand. Bridge spectators can watch a selected seat or the full board;

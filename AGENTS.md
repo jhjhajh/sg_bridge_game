@@ -54,7 +54,7 @@ sentence. Hostnames stay lowercase (`funcentral.vocs.io`).
   `sgbridgegame`, D1 `sg-bridge-users`, existing bindings/secrets, the public
   Custom Domain `funcentral.vocs.io` and the legacy workers.dev URL
   (`workers_dev = true`).
-- Production requires existing `JWT_SECRET`/`TELEGRAM_BOT_TOKEN` secrets and
+- Production requires existing `JWT_SECRET`/`TELEGRAM_BOT_TOKEN`/`TELEGRAM_WEBHOOK_SECRET` secrets and
   public username `funCentral_bot`; `ALLOW_DEV_LOGIN` must be absent.
 - Inspect remote D1 schema/ledger and list pending migrations before applying
   anything. Never replay destructive `0006_stats_reset.sql`; see

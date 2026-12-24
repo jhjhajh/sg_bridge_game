@@ -53,6 +53,12 @@ is gitignored and must stay uncommitted. Do not copy production secrets into
 examples or test commands. `.env.example` and `start_local.sh` belong to the
 archived Python implementation and are not Worker setup instructions.
 
+`/api/telegram` rejects every update unless `TELEGRAM_WEBHOOK_SECRET` is set
+and sent back in the `X-Telegram-Bot-Api-Secret-Token` header (503 unset, 401
+different), with no dev-login bypass. The live-Worker tests bind a synthetic
+value; to post updates to `npm run dev` by hand, add your own local placeholder
+to `.dev.vars` and send it in that header.
+
 Telegram's Login Widget does not work on localhost. On `localhost` or
 `127.0.0.1`, the Bridge, Regicide and Tai Di login screens expose **Dev Login**.
 With `ALLOW_DEV_LOGIN=1`, `/api/auth/dev` creates a local profile and signed
