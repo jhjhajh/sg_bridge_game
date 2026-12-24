@@ -555,7 +555,7 @@ async function loadStats() {
     const [playersRes, pairsRes, groupsRes, bettingRes, seasonsRes] = await Promise.all([
       fetch(`/api/stats${query}`),
       fetch(`/api/stats/pairs${query}`),
-      fetch('/api/groups'),
+      fetch('/api/groups', { headers }),
       fetch('/api/betting/leaderboard', { headers }),
       fetch('/api/bridge/seasons'),
     ]);
@@ -563,6 +563,11 @@ async function loadStats() {
     if (pairsRes.ok) statsData.pairs = await pairsRes.json();
     if (groupsRes.ok) {
       statsGroups = await groupsRes.json();
+      // Signed out or a different player since the filter was chosen: go back to everyone.
+      if (statsGroupId && !statsGroups.some((g) => g.groupId === statsGroupId)) {
+        statsGroupId = null;
+        return loadStats();
+      }
       renderStatsGroupDropdown();
     }
     if (bettingRes.ok) statsData.betting = await bettingRes.json();

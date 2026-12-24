@@ -768,7 +768,8 @@ export default {
       const groupId = url.searchParams.get('groupId') ?? undefined;
       const now = bridgeNow(env);
       const data = await getPlayerStats(env.DB, groupId, statsScope(resolveSeason(url.searchParams.get('season'), now), now));
-      return Response.json(data);
+      // Anyone can read this, so leave Telegram ids out, as the other games' stats do.
+      return Response.json(data.map(({ telegramId: _, ...row }) => row));
     }
 
     if (url.pathname === '/api/stats/pairs' && request.method === 'GET') {
@@ -778,9 +779,18 @@ export default {
       return Response.json(data);
     }
 
+    // The stats screen's group filter: only the groups the caller has rated hands in. Group
+    // names and chat ids are private to their members, so signed-out visitors get an empty list.
     if (url.pathname === '/api/groups' && request.method === 'GET') {
+      const claims = await getAuthClaims(request, env.JWT_SECRET);
+      if (!claims) return Response.json([]);
       const rows = await env.DB
-        .prepare('SELECT group_id, group_name FROM groups ORDER BY group_name ASC')
+        .prepare(
+          `SELECT group_id, group_name FROM groups
+           WHERE group_id IN (SELECT group_id FROM game_records WHERE telegram_id = ?)
+           ORDER BY group_name ASC`,
+        )
+        .bind(Number(claims.sub))
         .all<{ group_id: string; group_name: string }>();
       const groups = (rows.results ?? []).map((r) => ({
         groupId: r.group_id,
