@@ -145,6 +145,10 @@ export interface GameSelection {
   command: TelegramCommand | null;
 }
 
+/** Telegram ids are integers. Anything else is not a real update, and must not reach storage or a page. */
+const isChatId = (id: unknown): id is number => Number.isSafeInteger(id) && id !== 0;
+const isUserId = (id: unknown): id is number => Number.isSafeInteger(id) && (id as number) > 0;
+
 /** Only catalogued callback data in group messages may create a room. */
 export function parseGameSelection(body: unknown): GameSelection | null {
   const callback = (body as { callback_query?: {
@@ -158,8 +162,7 @@ export function parseGameSelection(body: unknown): GameSelection | null {
   const chat = callback.message?.chat;
   const from = callback.from;
   if (!game || !chat || !['group', 'supergroup'].includes(String(chat.type)) ||
-      typeof chat.id !== 'number' || !Number.isSafeInteger(chat.id) || chat.id === 0 ||
-      typeof from?.id !== 'number' || !Number.isSafeInteger(from.id) || from.id <= 0) return selection;
+      !isChatId(chat.id) || !isUserId(from?.id)) return selection;
   selection.command = {
     command: game.telegramCommand,
     chatId: String(chat.id),
@@ -188,7 +191,7 @@ export function parseUpdate(body: unknown): TelegramCommand | null {
     if (!msg) return null;
 
     const chat = msg.chat;
-    if (!chat || !['group', 'supergroup'].includes(chat.type)) return null;
+    if (!chat || !['group', 'supergroup'].includes(chat.type) || !isChatId(chat.id)) return null;
 
     const text = msg.text?.trim() ?? '';
     if (!text.startsWith('/')) return null;
@@ -199,12 +202,12 @@ export function parseUpdate(body: unknown): TelegramCommand | null {
     if (!command) return null;
 
     const from = msg.from;
-    if (!from) return null;
+    if (!from || !isUserId(from.id)) return null;
 
     return {
       command,
       chatId: String(chat.id),
-      groupName: chat.title ?? 'Group',
+      groupName: typeof chat.title === 'string' ? chat.title : 'Group',
       fromUserId: from.id,
       fromUsername: from.username ?? from.first_name ?? String(from.id),
     };

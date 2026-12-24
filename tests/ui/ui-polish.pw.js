@@ -50,6 +50,20 @@ async function lobby(page, mode) {
   });
 }
 
+test('group ids and names in the stats menu stay text', async ({ page }) => {
+  const group = { groupId: '-1001" data-x="1', groupName: 'Tom & "Jerry" <b>Club</b>' };
+  await page.route('**/api/groups', route => route.fulfill({ json: [group] }));
+  await page.route(/\/api\/stats(\/pairs)?(\?|$)/, route => route.fulfill({ json: [] }));
+  await page.evaluate(() => showStats());
+  const option = page.locator('#stats-group-select option').nth(1);
+  await expect(option).toHaveText(group.groupName);
+  expect(await option.evaluate(el => ({ attributes: el.getAttributeNames(), value: el.value, children: el.childElementCount })))
+    .toEqual({ attributes: ['value'], value: group.groupId, children: 0 });
+  // Missing values still render as nothing rather than "null"/"undefined".
+  expect(await page.evaluate(() => [esc(null), esc(undefined), esc(0), esc(`<a title="x">'&`)]))
+    .toEqual(['', '', '0', '&lt;a title=&quot;x&quot;&gt;&#39;&amp;']);
+});
+
 test('capture synthetic before/after UI evidence', async ({ browser }) => {
   test.skip(!process.env.UI_POLISH_CAPTURE, 'Opt-in visual recording');
   test.setTimeout(120000);
