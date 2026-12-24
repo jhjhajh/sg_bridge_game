@@ -1,7 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import type { GameState, PlayerGameView, Suit, Hand, Env, TrickRecord, BidHistoryEntry, Spectator, TrickLogEntry } from './types';
 import { NUM_PLAYERS, MAX_BID, CARD_SUITS, BID_SUITS } from './types';
-import { generateHands, getBidFromNum, getNumFromBid, getValidSuits, compareCards, getNumFromValue } from './bridge';
+import { generateHands, getBidFromNum, getNumFromBid, getValidSuits, compareCards, getNumFromValue, isCard } from './bridge';
 import { getGodBotBid, getGodBotPartnerCard, getGodBotCard } from './god-bot';
 import type { ClientMessage, ServerMessage } from './protocol';
 import { getSeasonStanding } from './season-db';
@@ -18,6 +18,10 @@ import { normalizePlayerName, repairRoomNames } from './player-name';
 interface SessionInfo {
   playerId: string;
 }
+
+// Far above any real client message (chat is cut to 200 characters).
+const MAX_MESSAGE_LENGTH = 2048;
+const BOT_LEVELS = ['basic', 'intermediate', 'advanced', 'sophisticated', 'god'];
 
 // Finished hands waiting for D1/Telegram, saved atomically with the final state.
 const COMPLETIONS_KEY = 'completions';
@@ -92,7 +96,10 @@ export class GameRoom extends DurableObject {
 
     if (url.pathname === '/phase') {
       const state = await this.getState();
-      return Response.json({ phase: state?.phase ?? null, gameId: state?.gameId ?? null });
+      const playerId = url.searchParams.get('playerId');
+      // Someone a bot is covering for still belongs to the hand.
+      const seated = !!playerId && !!state?.players.some((p) => p.id === playerId || p.originalPlayerId === playerId);
+      return Response.json({ phase: state?.phase ?? null, gameId: state?.gameId ?? null, seated });
     }
 
     const upgradeHeader = request.headers.get('Upgrade');
@@ -145,7 +152,7 @@ export class GameRoom extends DurableObject {
   }
 
   async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
-    if (typeof message !== 'string') return;
+    if (typeof message !== 'string' || message.length > MAX_MESSAGE_LENGTH) return;
 
     const session = this.sessions.get(ws);
     if (!session) return;
@@ -157,6 +164,8 @@ export class GameRoom extends DurableObject {
       ws.send(JSON.stringify({ type: 'error', message: 'Invalid JSON' }));
       return;
     }
+    // Field types come from the client too: each handler checks the values it uses.
+    if (!msg || typeof msg !== 'object') return;
 
     const state = await this.getState();
     if (!state) {
@@ -232,7 +241,7 @@ export class GameRoom extends DurableObject {
         await this.handleInitiateAbandon(state, session.playerId, ws);
         break;
       case 'respondAbandon':
-        await this.handleRespondAbandon(state, session.playerId, msg.accept);
+        await this.handleRespondAbandon(state, session.playerId, msg.accept === true);
         break;
     }
   }
@@ -868,7 +877,7 @@ export class GameRoom extends DurableObject {
 
     const seat = this.getSeatPlayer(state, playerId);
     if (seat !== state.turn) return;
-    if (bidNum <= state.bid || bidNum > MAX_BID) return;
+    if (!Number.isInteger(bidNum) || bidNum <= state.bid || bidNum > MAX_BID) return;
 
     const bidStr = getBidFromNum(bidNum);
     const parts = bidStr.split(' ');
@@ -1002,9 +1011,9 @@ export class GameRoom extends DurableObject {
     const seat = this.getSeatPlayer(state, playerId);
     if (seat !== state.bidder) return;
 
-    const cardParts = card.split(' ');
-    if (cardParts.length !== 2) return;
-    const [cardValue, cardSuit] = cardParts;
+    // Any real card may be called, including one of the bidder's own (playing alone).
+    if (!isCard(card)) return;
+    const [cardValue, cardSuit] = card.split(' ');
 
     // Invalidate any in-progress abandon vote when the phase changes (spec requirement)
     if (state.abandonVote) {
@@ -1067,6 +1076,7 @@ export class GameRoom extends DurableObject {
     const seat = this.getSeatPlayer(state, playerId);
     if (seat !== state.turn) return;
 
+    if (typeof card !== 'string') return;
     const cardParts = card.split(' ');
     if (cardParts.length !== 2) return;
     const [cardValue, cardSuit] = cardParts;
@@ -1223,7 +1233,7 @@ export class GameRoom extends DurableObject {
   ): Promise<void> {
     const spectator = state.spectators.find((s) => s.id === playerId);
     if (!spectator) return;
-    if (seat < -2 || seat >= NUM_PLAYERS) return; // -2 = full board, -1 = unset, 0-3 = specific seat
+    if (!Number.isInteger(seat) || seat < -2 || seat >= NUM_PLAYERS) return; // -2 = full board, -1 = unset, 0-3 = specific seat
     spectator.watchingSeat = seat;
     await this.saveState(state);
     ws.send(JSON.stringify(this.buildStateMessage(state, playerId)));
@@ -2686,6 +2696,7 @@ export class GameRoom extends DurableObject {
     const requestor = state.players.find((p) => p.id === playerId);
     if (!requestor || requestor.seat !== 0) return;
     if (state.players.length >= NUM_PLAYERS) return;
+    if (!BOT_LEVELS.includes(level)) return;
 
     const botSeat = state.players.length;
     let botName: string;
