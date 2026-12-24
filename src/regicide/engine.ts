@@ -3,6 +3,8 @@
 // Card codes: rank + suit letter, e.g. 'AH', '7S', '10D', 'KC'. Jesters are 'X1' / 'X2'.
 // Piles are arrays with index 0 = top of the pile.
 
+import { secureRandom } from '../random';
+
 export type Suit = 'H' | 'D' | 'C' | 'S';
 export const SUITS: Suit[] = ['H', 'D', 'C', 'S'];
 
@@ -91,7 +93,7 @@ export function handValue(cards: string[]): number {
   return cards.reduce((sum, c) => sum + cardValue(c), 0);
 }
 
-export function shuffle<T>(arr: T[], rng: Rng = Math.random): T[] {
+export function shuffle<T>(arr: T[], rng: Rng = secureRandom): T[] {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -99,7 +101,7 @@ export function shuffle<T>(arr: T[], rng: Rng = Math.random): T[] {
   return arr;
 }
 
-export function newGame(numPlayers: number, rng: Rng = Math.random, startSeat?: number): RegicideGame {
+export function newGame(numPlayers: number, rng: Rng = secureRandom, startSeat?: number): RegicideGame {
   if (!(numPlayers in MAX_HAND)) throw new Error('Regicide supports 1–4 players');
   const royals = (rank: string) => shuffle(SUITS.map((s) => rank + s), rng);
   const castle = [...royals('J'), ...royals('Q'), ...royals('K')];
@@ -283,7 +285,7 @@ function guardTurn(game: RegicideGame, seat: number, phase: Phase): string | nul
   return null;
 }
 
-export function playCards(game: RegicideGame, seat: number, cards: string[], rng: Rng = Math.random): string | null {
+export function playCards(game: RegicideGame, seat: number, cards: string[], rng: Rng = secureRandom): string | null {
   const err = guardTurn(game, seat, 'play') ?? validatePlay(cards);
   if (err) return err;
   if (!removeFromHand(game.hands[seat], cards)) return "You don't hold those cards";

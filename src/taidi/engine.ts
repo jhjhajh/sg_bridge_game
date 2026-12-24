@@ -4,6 +4,8 @@
 // Rank order, low to high: 3 4 5 6 7 8 9 10 J Q K A 2. Suit order, low to high: D C H S.
 // Seats play in ascending order and wrap.
 
+import { secureRandom } from '../random';
+
 export type Suit = 'D' | 'C' | 'H' | 'S';
 export const SUITS: Suit[] = ['D', 'C', 'H', 'S'];
 export const RANKS = ['3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K', 'A', '2'];
@@ -97,7 +99,7 @@ export function fullDeck(): string[] {
   return deck;
 }
 
-export function shuffle<T>(arr: T[], rng: Rng = Math.random): T[] {
+export function shuffle<T>(arr: T[], rng: Rng = secureRandom): T[] {
   for (let i = arr.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [arr[i], arr[j]] = [arr[j], arr[i]];
@@ -155,7 +157,7 @@ function addLog(game: TaiDiGame, entry: LogInput): void {
   if (game.log.length > LOG_LIMIT) game.log.splice(0, game.log.length - LOG_LIMIT);
 }
 
-export function newGame(numPlayers: number, rng: Rng = Math.random): TaiDiGame {
+export function newGame(numPlayers: number, rng: Rng = secureRandom): TaiDiGame {
   if (numPlayers < MIN_PLAYERS || numPlayers > MAX_PLAYERS) throw new Error('Tai Di supports 2–4 players');
   const deck = shuffle(fullDeck(), rng);
   const per = DEAL[numPlayers];
