@@ -69,6 +69,16 @@ export async function verifyTelegramAuth(
   }
 }
 
+/** Whether a supplied secret equals the expected one, compared in constant time. */
+export async function secretsMatch(given: string | null, expected: string): Promise<boolean> {
+  if (given === null) return false;
+  const digest = async (s: string) => new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+  const [a, b] = await Promise.all([digest(given), digest(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+  return diff === 0;
+}
+
 export interface JwtClaims {
   sub: string;
   name: string;

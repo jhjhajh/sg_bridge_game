@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { signJwt, verifyJwt, verifyTelegramAuth, b64url } from '../src/auth';
+import { signJwt, verifyJwt, verifyTelegramAuth, secretsMatch, b64url } from '../src/auth';
 
 const SECRET = 'test-secret';
 
@@ -68,5 +68,12 @@ describe('verifyTelegramAuth', () => {
     const stale = Math.floor(Date.now() / 1000) - 86401;
     const result = await verifyTelegramAuth({ id: 123, auth_date: stale, hash: 'abc' }, 'token');
     expect(result).toBe(false);
+  });
+});
+
+describe('secretsMatch', () => {
+  it('accepts only the exact secret', async () => {
+    expect(await secretsMatch('s3cret', 's3cret')).toBe(true);
+    for (const given of [null, '', 's3cre', 's3cret ', 'S3CRET', 's3crets']) expect(await secretsMatch(given, 's3cret')).toBe(false);
   });
 });
