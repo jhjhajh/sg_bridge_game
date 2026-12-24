@@ -24,10 +24,14 @@ clean `npm audit` does **not** patch Node itself. See the
 Production runs on Cloudflare Workers/workerd, not this local Node binary;
 Cloudflare's managed runtime patch status must be verified separately.
 
-The scoped `gitnexus` → `glob` override selects glob 14.0.3+ and its patched
-minimatch 11.x dependency for GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249.
-Remove it when GitNexus's own dependency range includes patched versions,
-then reinstall and repeat the audit and tooling checks.
+The scoped `gitnexus` → `glob` override selects glob 14.0.6+ (GHSA-c6wh-w8c3-cv3g,
+GHSA-qxr8-q827-836c) and its patched minimatch 11.x dependency for
+GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249. The `@ladybugdb/core` → `cmake-js`
+override selects cmake-js 9, the first to use tar 8: the tar 7 advisories have
+no 7.x fix, and cmake-js 8 does not work with tar 8. Only compiling GitNexus's
+database from source uses it; installs use the prebuilt binary.
+Remove each override when the package's own dependency range includes patched
+versions, then reinstall and repeat the audit and tooling checks.
 All app tooling is in `devDependencies`: an environment that omits dev
 packages must explicitly include them. Use the lockfile, not a global
 Wrangler install, as the tooling source of truth.
