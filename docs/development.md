@@ -60,6 +60,10 @@ Local dev login does not require a real Telegram bot token. Do not exercise
 real bot/webhook commands from local development unless intentionally
 configured; automated bot coverage captures outbound requests instead.
 
+Game WebSockets grant a registered `tg_` identity only from a valid token; any
+other supplied player ID becomes a `guest_` ID that cannot take a seat. Use Dev
+Login locally rather than a hand-made `tg_` ID.
+
 ## Initialize local D1 and run
 
 Wrangler uses local D1 and Durable Object storage with the checked-in
