@@ -161,6 +161,7 @@ remain separately authored.
 - Group Regicide joins verify membership. Non-members can play and be rated globally but are flagged "⚠️ not in group" and excluded from `regicide_group_stats`. Lobby/start/result posts go to the linked group.
 - `/api/create` with a `groupId` needs a signed-in member of that group (checked with the Bot API) and announces under the profile name; `/api/send-group-invite` needs a player or spectator of the room, once per 30 s. Rooms never overwrite a code in use (409; the Worker retries).
 - Escape user-controlled names in HTML bot messages. Keep games' ratings and group boards separate.
+- Anyone can post an update to `/api/telegram`, so never repeat a name from one. `getGroupName` and `getMemberName` ask Telegram; a command for a group the bot is not in is ignored, and a sender Telegram does not confirm is "Someone" (it only guarantees member lookups where the bot is an admin).
 - `tests/telegram.test.ts` and `tests/ui/telegram-live.pw.js` cover parsing/local webhook behavior with Bot API calls captured via Miniflare `outboundService`; they do not establish real Telegram/WebView compatibility. See [testing](docs/testing.md) for chooser/callback regression requirements.
 
 ## Bridge Game History & Replay

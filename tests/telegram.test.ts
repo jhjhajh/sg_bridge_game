@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from 'vitest';
-import { parseUpdate, parseGameSelection, sendGameMenu, answerGameSelection, setBotCommands, BOT_COMMANDS, escapeHtml } from '../src/telegram';
+import { parseUpdate, parseGameSelection, getGroupName, getMemberName, sendGameMenu, answerGameSelection, setBotCommands, BOT_COMMANDS, escapeHtml } from '../src/telegram';
 import { GAME_CATALOG } from '../src/games';
 
 const update = (text: string, chatType = 'supergroup') => ({
@@ -27,7 +27,8 @@ describe('parseUpdate', () => {
     ['/NewRegicide@funCentral_bot', 'newregicide'],
     ['/leaderboard now please', 'leaderboard'],
   ])('%s → %s', (text, command) => {
-    expect(parseUpdate(update(text))).toMatchObject({ command, chatId: '-100123', groupName: 'Card Club', fromUserId: 42, fromUsername: 'ana' });
+    // Exactly these fields: names in an update may be forged, so they are not passed on.
+    expect(parseUpdate(update(text))).toEqual({ command, chatId: '-100123', fromUserId: 42 });
   });
 
   it('ignores private chats, plain text, unknown commands and prototype keys', () => {
@@ -39,7 +40,7 @@ describe('parseUpdate', () => {
     expect(parseUpdate({})).toBeNull();
   });
 
-  it.each(['-100123', '-100123" data-x="1', 1.5, 0, Number.NaN, null, undefined, {}, [-100123]])('ignores a chat id that is not a Telegram integer: %s', (id) => {
+  it.each(['-100123', '-100123" data-x="1', 1.5, 0, 42, Number.NaN, null, undefined, {}, [-100123]])('ignores a chat id that is not a Telegram group: %s', (id) => {
     const forged = update('/newbridge');
     (forged.message.chat as { id: unknown }).id = id;
     expect(parseUpdate(forged)).toBeNull();
@@ -52,14 +53,6 @@ describe('parseUpdate', () => {
     const forged = update('/newbridge');
     (forged.message.from as { id: unknown }).id = id;
     expect(parseUpdate(forged)).toBeNull();
-  });
-
-  it('names a group without a usable title', () => {
-    for (const title of [undefined, null, 7, { text: 'Card Club' }]) {
-      const untitled = update('/newbridge');
-      (untitled.message.chat as { title: unknown }).title = title;
-      expect(parseUpdate(untitled)?.groupName).toBe('Group');
-    }
   });
 
   it('menu commands follow Telegram naming rules and are all understood', () => {
@@ -83,6 +76,49 @@ const selection = (data: unknown, chatType = 'supergroup') => ({
   },
 });
 
+describe('names from Telegram', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const answer = (body: unknown, status = 200) => vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json(body, { status }));
+
+  it('asks Telegram for the group name', async () => {
+    const fetch = answer({ ok: true, result: { id: -100123, type: 'supergroup', title: 'Card Club' } });
+    expect(await getGroupName('test-only', '-100123')).toBe('Card Club');
+    expect(String(fetch.mock.calls[0][0])).toMatch(/\/getChat$/);
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ chat_id: '-100123' });
+    answer({ ok: true, result: { id: -100123, type: 'supergroup' } });
+    expect(await getGroupName('test-only', '-100123')).toBe('Group');
+  });
+
+  it.each([
+    ['member', { username: 'ana', first_name: 'Ana' }, '@ana'],
+    ['administrator', { first_name: 'Ana' }, 'Ana'],
+    ['creator', { username: 'ana', first_name: 'Ana' }, '@ana'],
+    ['left', { username: 'stranger', first_name: 'https://prize.example' }, null],
+    ['kicked', { username: 'stranger', first_name: 'S' }, null],
+    ['restricted', { username: 'stranger', first_name: 'S' }, null],
+    ['member', undefined, null],
+  ])('names a sender whose status is %s', async (status, user, expected) => {
+    const fetch = answer({ ok: true, result: { status, user } });
+    expect(await getMemberName('test-only', '-100123', 42)).toBe(expected);
+    expect(JSON.parse(fetch.mock.calls[0][1]?.body as string)).toEqual({ chat_id: '-100123', user_id: 42 });
+  });
+
+  it('names a restricted sender who is still in the group', async () => {
+    answer({ ok: true, result: { status: 'restricted', is_member: true, user: { username: 'ana', first_name: 'Ana' } } });
+    expect(await getMemberName('test-only', '-100123', 42)).toBe('@ana');
+  });
+
+  it('has no name when Telegram refuses or cannot be reached', async () => {
+    const names = () => Promise.all([getGroupName('test-only', '-1'), getMemberName('test-only', '-1', 42)]);
+    answer({ ok: false, error_code: 400, description: 'Bad Request: chat not found' }, 400);
+    expect(await names()).toEqual([null, null]);
+    answer({ ok: false });
+    expect(await names()).toEqual([null, null]);
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'));
+    expect(await names()).toEqual([null, null]);
+  });
+});
+
 describe('Telegram game selection', () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -94,7 +130,7 @@ describe('Telegram game selection', () => {
   it.each(GAME_CATALOG)('routes the $id button using the clicker and original chat', (game) => {
     expect(parseGameSelection(selection(`newgame:${game.id}`))).toEqual({
       callbackQueryId: 'query-123',
-      command: { command: game.telegramCommand, chatId: '-100123', groupName: 'Card Club', fromUserId: 81, fromUsername: 'chooser' },
+      command: { command: game.telegramCommand, chatId: '-100123', fromUserId: 81 },
     });
   });
 
