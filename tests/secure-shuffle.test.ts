@@ -6,6 +6,7 @@ import * as regicide from '../src/regicide/engine';
 import * as taidi from '../src/taidi/engine';
 import * as sixnimmt from '../src/sixnimmt/engine';
 import * as flip7 from '../src/flip7/engine';
+import * as marketcrash from '../src/marketcrash/engine';
 import { createRegicideHarness } from './regicide-persistence-harness';
 import { createTaiDiHarness } from './taidi-persistence-harness';
 
@@ -36,6 +37,7 @@ describe('shuffles without a seed', () => {
     ['Tai Di deal', () => taidi.newGame(4)],
     ['6 nimmt! deal', () => sixnimmt.deal(['a', 'b', 'c'], 1)],
     ['Flip 7 deal', () => flip7.newGame(['a', 'b', 'c'])],
+    ['Market Crash deck and insiders', () => { const { deck, insiders } = marketcrash.newGame(['a', 'b', 'c', 'd']); return { deck, insiders }; }],
   ])('%s uses the cryptographic generator, not Math.random', (_name, deal) => {
     const weak = vi.spyOn(Math, 'random');
     const strong = vi.spyOn(crypto, 'getRandomValues');

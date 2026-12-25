@@ -18,6 +18,8 @@ describe('parseUpdate', () => {
     ['/newomok', 'newomok'],
     ['/NewFlip7@funCentral_bot', 'newflip7'],
     ['/newflip7game', 'newflip7'],
+    ['/NewMarketCrash@funCentral_bot', 'newmarketcrash'],
+    ['/newmarketcrashgame', 'newmarketcrash'],
     ['/newomokgame', 'newomok'],
     ['/NewOmok@funCentral_bot', 'newomok'],
     ['/NewTaiDi@funCentral_bot', 'newtaidi'],

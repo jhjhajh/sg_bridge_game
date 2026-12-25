@@ -115,10 +115,10 @@ test('/newgame offers games first, then each choice creates the selected group r
   const menu = sent.filter((c) => c.method === 'sendMessage' && c.body.reply_markup).at(-1).body;
   expect(menu.text).toContain('Which game');
   expect(menu.text).not.toMatch(/\/#/);
-  expect(menu.reply_markup.inline_keyboard.flat().map((b) => b.callback_data)).toEqual(['newgame:bridge', 'newgame:regicide', 'newgame:taidi', 'newgame:connect4', 'newgame:omok', 'newgame:sixnimmt', 'newgame:wordagents', 'newgame:flip7']);
+  expect(menu.reply_markup.inline_keyboard.flat().map((b) => b.callback_data)).toEqual(['newgame:bridge', 'newgame:regicide', 'newgame:taidi', 'newgame:connect4', 'newgame:omok', 'newgame:sixnimmt', 'newgame:wordagents', 'newgame:flip7', 'newgame:marketcrash']);
   expect(await worker.db.prepare('SELECT COUNT(*) AS n FROM groups').first('n')).toBe(0);
 
-  for (const game of ['bridge', 'regicide', 'taidi', 'connect4', 'omok', 'sixnimmt', 'wordagents', 'flip7']) {
+  for (const game of ['bridge', 'regicide', 'taidi', 'connect4', 'omok', 'sixnimmt', 'wordagents', 'flip7', 'marketcrash']) {
     const at = sent.length;
     await chooseGame(`newgame:${game}`);
     const calls = sent.slice(at);
@@ -132,7 +132,7 @@ test('/newgame offers games first, then each choice creates the selected group r
       const phase = await roomState.get(roomState.idFromName(room)).fetch('https://internal/phase');
       expect((await phase.json()).phase).toBe('lobby');
     } else {
-      const binding = {regicide:'REGICIDE_ROOM',taidi:'TAIDI_ROOM',connect4:'CONNECT4_ROOM',omok:'OMOK_ROOM',sixnimmt:'SIXNIMMT_ROOM',wordagents:'WORDAGENTS_ROOM',flip7:'FLIP7_ROOM'}[game];
+      const binding = {regicide:'REGICIDE_ROOM',taidi:'TAIDI_ROOM',connect4:'CONNECT4_ROOM',omok:'OMOK_ROOM',sixnimmt:'SIXNIMMT_ROOM',wordagents:'WORDAGENTS_ROOM',flip7:'FLIP7_ROOM',marketcrash:'MARKETCRASH_ROOM'}[game];
       const rooms = await worker.mf.getDurableObjectNamespace(binding);
       const response = await rooms.get(rooms.idFromName(room)).fetch('https://internal/?playerId=guest_observer', { headers: { Upgrade: 'websocket' } });
       expect(response.status).toBe(101);
@@ -141,7 +141,7 @@ test('/newgame offers games first, then each choice creates the selected group r
       const state = await new Promise((resolve) => socket.addEventListener('message', (event) => resolve(JSON.parse(event.data)), { once: true }));
       if (game === 'wordagents') {
         expect(state).toMatchObject({type:'state',roomCode:room,revision:0,hostId:null,players:[],you:{id:'guest_observer',team:null,role:null}});
-      } else if (game === 'flip7') {
+      } else if (game === 'flip7' || game === 'marketcrash') {
         expect(state).toMatchObject({ type: 'state', roomCode: room, revision: 0, hostId: null, players: [] });
       } else if (game === 'sixnimmt') {
         expect(state).toMatchObject({type:'state',roomCode:room,hostId:null,seats:[],you:'guest_observer'});

@@ -213,3 +213,10 @@
 .sixnimmt-art span{display:grid;place-items:center;background:linear-gradient(155deg,#fffdf5,#e9e4d1);color:#933b50;border-radius:.5rem;width:2.4rem;height:3.4rem;box-shadow:0 .2rem .35rem #28061977;font:850 1.4rem var(--font)}
 .sixnimmt-art span:first-child{transform:rotate(-12deg)}
 .sixnimmt-art span:last-child{transform:rotate(12deg)}
+
+/* Market Crash: the pink paper of a financial daily. */
+.tile-marketcrash { --tile-accent: #a81a47; }
+.tile-marketcrash .tile-art { background: #fdeee0; box-shadow: none; }
+.tile-marketcrash .tile-art::after { border-color: #dcc6b6; }
+.tile-marketcrash svg { width: 220px; fill: none; stroke: #8f1239; stroke-width: 4; stroke-linejoin: round; stroke-linecap: round; }
+.tile-marketcrash circle { fill: #8f1239; stroke: none; }

@@ -255,6 +255,10 @@ that a refresh keeps roles. No deployment was performed during testing.
 
 The combined integration adds two independent SQLite-backed room classes: `Flip7Room` via `FLIP7_ROOM` in `v7`, and `SixNimmtRoom` via `SIXNIMMT_ROOM` in `v8`. Preserve the existing migration history and verify the target has not already used either tag before deploying. Neither game needs a D1 schema change. Verify both games in the public hub and Telegram picker after rollout, including rejoining a room after a network interruption.
 
+### Market Crash (Durable Object `v9`, no SQL)
+
+Adds `MarketCrashRoom` via `MARKETCRASH_ROOM` in `v9`. It needs no D1 change. Check that the target has not already used `v9` before deploying.
+
 Cloudflare does not support a Worker version rollback across Durable Object
 class lifecycle changes. Before the first combined production release, identify
 the latest known-good Bridge/shared code and how to roll forward with it:

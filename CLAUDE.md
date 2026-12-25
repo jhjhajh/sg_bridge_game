@@ -47,6 +47,11 @@ Current guides: [architecture / adding a game](docs/architecture.md),
 - **`room.ts`** — `TaiDiRoom` DO, 2–4 humans (`tg_` ids only; guests watch), no bots. Same durable rating outbox, 30-minute idle cleanup and `ALLOW_DEV_LOGIN`-gated `/api/taidi/debug/patch` + seeded create as Regicide. Ending a game early is not rated.
 - **Rating (`rating.ts`, `db.ts`, migration `0012_taidi.sql`):** separate pairwise Elo — each pair of players is scored 1 / 0.5 / 0 by place, deltas averaged over opponents, K = 32 for the first 30 games then 16. Tables `taidi_ratings`, `taidi_games`, `taidi_rating_history`, `taidi_group_stats`. Until they exist, Tai Di still plays with empty boards.
 
+### Market Crash (`src/marketcrash/`)
+- **`engine.ts`** — pure rules; `gameView(game, viewerId)` is the only thing that may leave the room. The raw game holds the deck order and `insiders`. Rules and reasons: [docs/marketcrash.md](docs/marketcrash.md).
+- **`bot.ts`** — bots get the same `gameView` a person in that seat would, never the raw game.
+- **`room.ts`** — `MarketCrashRoom` DO, 4–6 seats, unrated, no D1. Its single alarm either plays the next bot move or deletes the room after 30 empty minutes; bots wait while nobody is connected.
+
 ## Commands
 
 ```sh

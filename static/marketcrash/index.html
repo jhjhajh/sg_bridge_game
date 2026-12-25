@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2b2326">
+<title>Market Crash · funCentral</title>
+<script src="/fc-host.js"></script>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/marketcrash/marketcrash.css">
+<script src="/fc-auth.js" defer></script><script src="/marketcrash/marketcrash.js" defer></script>
+</head>
+<body class="mc-body">
+<header class="mc-top">
+  <div class="mc-top-inner">
+    <a class="mc-back" href="/"><span aria-hidden="true">‹</span> funCentral</a>
+    <div class="mc-top-actions">
+      <button id="copy" class="mc-top-btn" type="button" aria-label="Copy invite" hidden><b id="room-code"></b> Copy invite</button>
+      <a id="exit" class="mc-top-btn" href="/marketcrash/" hidden>Exit</a>
+    </div>
+  </div>
+</header>
+<p id="error" role="alert"></p>
+<main class="mc-main">
+  <section id="home" class="mc-home">
+    <h1>Market Crash</h1>
+    <p class="mc-lede">Trade rice, kopi, oil and gold for ten days. Each day one player already knows tonight’s news.</p>
+    <svg class="mc-chart" viewBox="0 0 400 110" aria-hidden="true"><path d="M0 78 40 70 80 74 120 52 160 58 200 34 240 40 280 14 312 20 340 92 400 98"/><circle cx="280" cy="14" r="5"/></svg>
+    <div id="login" hidden><p>Sign in with Telegram to create a room or take a seat.</p><div data-telegram></div><div data-dev-login class="hidden"><input aria-label="Test display name"><button class="mc-btn" type="button">Dev sign-in</button></div></div>
+    <button id="create" class="mc-btn mc-primary" type="button" disabled>Create a room</button>
+    <form id="join-form">
+      <label for="code">Have a room code?</label>
+      <div class="mc-join"><input id="code" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required pattern="[A-Za-z0-9]{4}"><button class="mc-btn">Open room</button></div>
+    </form>
+    <p class="mc-small">4 to 6 players, about 30 to 60 minutes. Bots can fill empty seats. Unrated.</p>
+  </section>
+
+  <section id="room" hidden>
+    <p id="status" role="status" aria-live="polite"></p>
+    <div class="mc-columns">
+      <div id="game" class="mc-floor" hidden>
+        <section id="final" class="mc-panel" hidden></section>
+        <section class="mc-headline">
+          <p id="day"></p>
+          <h2 id="turn" aria-live="polite"></h2>
+          <p id="tip"></p>
+        </section>
+        <section id="offer" class="mc-offer" aria-live="polite" hidden></section>
+        <section class="mc-panel mc-market" aria-label="Market">
+          <ul id="market"></ul>
+          <div id="order" class="mc-order" hidden>
+            <p id="order-text"></p>
+            <button id="place" class="mc-btn mc-primary" type="button">Place order</button>
+          </div>
+          <div id="actions" class="mc-actions" hidden>
+            <button id="deal" class="mc-btn" type="button">Offer a deal</button>
+            <button id="bet" class="mc-btn" type="button">Bet on a fall</button>
+            <button id="report" class="mc-btn" type="button">Report the insider</button>
+            <button id="end" class="mc-btn mc-primary" type="button">End turn</button>
+          </div>
+        </section>
+        <section id="tape-panel" class="mc-panel"><h2>Trades</h2><ol id="tape"></ol></section>
+      </div>
+      <div class="mc-side">
+        <section class="mc-panel">
+          <h2 id="players-title">Players</h2>
+          <ul id="players"></ul>
+          <p id="note" class="mc-small"></p>
+          <div id="controls" class="mc-controls"></div>
+        </section>
+        <section id="news-panel" class="mc-panel" hidden><h2>Past news</h2><ol id="news"></ol></section>
+        <details id="deck-panel" class="mc-panel" hidden><summary>News still to come (<span id="deck-count"></span>)</summary><p class="mc-small">Any of these could be next. Only today’s insider knows which.</p><ul id="deck"></ul></details>
+      </div>
+    </div>
+  </section>
+
+  <details class="mc-panel mc-rules"><summary>How to play</summary>
+    <p>Have the most money after ten days. Cash and everything you hold at its final price both count.</p>
+    <p><b>Your turn.</b> Buy and sell up to 5 units with the bank. It sells at the price shown and buys back for $2 less. You can also:</p>
+    <ul>
+      <li><b>Offer a deal</b> to one player or to the whole table, at any price you like. Deals are on top of your 5 units.</li>
+      <li><b>Bet on a fall.</b> Pay $10. If that price drops tonight, you get $25.</li>
+      <li><b>Report the insider.</b> Put down $10 and secretly name a player. If you are right, you get it back with $15 more. If you are wrong, they keep your $10.</li>
+    </ul>
+    <p><b>The tip.</b> Each day one player secretly sees tonight’s news. They can profit from it, but trades, bets and holdings are public, so the others may notice. An insider who is reported pays a $20 fine.</p>
+    <p><b>The close.</b> When everyone has had a turn, the news comes out, prices move and the insider is named. Everyone gets the tip one to three times in a game.</p>
+    <p><b>A crash.</b> Two of the twenty news cards are crashes. They halve rice, kopi and oil. Prices stay between $5 and $60.</p>
+  </details>
+</main>
+
+<dialog id="close-dialog" class="mc-dialog mc-paper" aria-labelledby="close-title"></dialog>
+<dialog id="deal-dialog" class="mc-dialog" aria-labelledby="deal-title">
+  <form id="deal-form">
+    <h2 id="deal-title">Offer a deal</h2>
+    <fieldset><legend>I want to</legend>
+      <label><input type="radio" name="side" value="sell" checked> Sell</label>
+      <label><input type="radio" name="side" value="buy"> Buy</label>
+    </fieldset>
+    <div class="mc-fields">
+      <div><label for="deal-units">Units</label><input id="deal-units" name="units" type="number" inputmode="numeric" min="1" max="20" value="1" required></div>
+      <div><label for="deal-commodity">Goods</label><select id="deal-commodity" name="commodity"></select></div>
+      <div><label for="deal-total">Total price ($)</label><input id="deal-total" name="total" type="number" inputmode="numeric" min="0" max="999" required></div>
+      <div><label for="deal-to">With</label><select id="deal-to" name="to"></select></div>
+    </div>
+    <p id="deal-hint" class="mc-small"></p>
+    <div class="mc-dialog-actions"><button class="mc-btn" type="button" data-close>Cancel</button><button class="mc-btn mc-primary">Make offer</button></div>
+  </form>
+</dialog>
+<dialog id="pick-dialog" class="mc-dialog" aria-labelledby="pick-title">
+  <h2 id="pick-title"></h2><p id="pick-text"></p><div id="pick-options" class="mc-options"></div>
+  <div class="mc-dialog-actions"><button class="mc-btn" type="button" data-close>Cancel</button></div>
+</dialog>
+</body>
+</html>

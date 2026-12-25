@@ -11,6 +11,7 @@ vi.mock('../src/connect4/room', () => ({ Connect4Room: class {} }));
 vi.mock('../src/omok/room', () => ({ OmokRoom: class {} }));
 vi.mock('../src/wordagents/room', () => ({ WordAgentsRoom: class {} }));
 vi.mock('../src/flip7/room', () => ({ Flip7Room: class {} }));
+vi.mock('../src/marketcrash/room', () => ({ MarketCrashRoom: class {} }));
 vi.mock('../src/sixnimmt/room', () => ({ SixNimmtRoom: class {} }));
 
 const SECRET = 'local-webhook-test-only';
@@ -30,7 +31,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function harness(bindings: Partial<Env>) {
   const getByName = vi.fn(() => ({ fetch: vi.fn(async () => Response.json({ ok: true })) }));
-  const rooms = ['GAME_ROOM', 'REGICIDE_ROOM', 'TAIDI_ROOM', 'CONNECT4_ROOM', 'OMOK_ROOM', 'WORDAGENTS_ROOM', 'FLIP7_ROOM', 'SIXNIMMT_ROOM'];
+  const rooms = ['GAME_ROOM', 'REGICIDE_ROOM', 'TAIDI_ROOM', 'CONNECT4_ROOM', 'OMOK_ROOM', 'WORDAGENTS_ROOM', 'FLIP7_ROOM', 'SIXNIMMT_ROOM', 'MARKETCRASH_ROOM'];
   const prepare = vi.fn(() => { throw new Error('D1 must not be touched'); });
   const env = {
     ...Object.fromEntries(rooms.map((name) => [name, { getByName }])),

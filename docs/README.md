@@ -10,6 +10,7 @@
 | [Testing](testing.md) | Required PR runner, focused checks, local ports and honest coverage reporting |
 | [Deployment](deployment.md) | Workers Builds releases, existing resources/secrets and safe migration workflow |
 | [Bridge rating](bridge-rating.md) | Skill rating plan, shadow trial, evaluation queries and the season-close runbook |
+| [Market Crash](marketcrash.md) | Rules, hidden information, bots and the reasons behind them |
 | [Omok](omok.md) | Rules, touch/keyboard controls, multiplayer architecture and release requirements |
 | [Omok verification](omok-verification.md) | Implementation checks, current screenshots and coverage limits |
 | [Omok review](omok-review.md) | Independent shared-path/security review, timing fixes and final validation |
