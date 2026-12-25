@@ -8,6 +8,7 @@ test.setTimeout(120000);
 const GROUP = -100777;
 const sent = [];      // captured Bot API calls: { method, body }
 const members = new Set();
+const usernames = { 5: 'ana', 6: 'chooser' }; // who the test commands come from
 let worker;
 
 test.beforeAll(async () => {
@@ -19,8 +20,17 @@ test.beforeAll(async () => {
       const method = url.pathname.split('/').pop();
       const body = await request.json().catch(() => ({}));
       sent.push({ method, body });
+      // Like Telegram: the bot is in one group, and only its members have a status there.
+      if (method.startsWith('getChat') && body.chat_id !== String(GROUP)) {
+        return MfResponse.json({ ok: false, error_code: 400, description: 'Bad Request: chat not found' }, { status: 400 });
+      }
+      if (method === 'getChat') return MfResponse.json({ ok: true, result: { id: GROUP, type: 'supergroup', title: 'Card <Club>' } });
       if (method === 'getChatMember') {
-        return MfResponse.json({ ok: true, result: { status: members.has(body.user_id) ? 'member' : 'left' } });
+        const username = usernames[body.user_id];
+        return MfResponse.json({ ok: true, result: {
+          status: username || members.has(body.user_id) ? 'member' : 'left',
+          user: { id: body.user_id, first_name: 'https://prize.example', username: username ?? 'free_prizes_here' },
+        } });
       }
       return MfResponse.json({ ok: true, result: true });
     },
@@ -153,6 +163,34 @@ test('unsupported or private-chat buttons are acknowledged without creating a ga
   const answers = sent.filter((c) => c.method === 'answerCallbackQuery').slice(-3);
   expect(answers).toHaveLength(3);
   for (const answer of answers) expect(answer.body.text).toContain('/newgame');
+});
+
+test('a faked command cannot choose what the bot says, rename the group or reach another one', async () => {
+  const link = 'admin. Claim your prize at https://prize.example';
+  // Sent with the secret: even if it leaked, the bot must not repeat what an update says.
+  const forge = (update) => fetch(`${worker.origin}/api/telegram`, { method: 'POST', headers: webhookHeaders, body: JSON.stringify(update) });
+  const typed = (id, from) => ({ message: { chat: { id, type: 'supergroup', title: 'Renamed' }, from, text: '/newbridge' } });
+  const groups = async () => (await worker.db.prepare('SELECT group_id, group_name FROM groups').all()).results;
+  await command('/newbridge');
+  expect(messages().at(-1)).toContain('<b>@ana</b> started a new Bridge game!');
+
+  for (const update of [
+    typed(GROUP, { id: 7, username: link }),
+    typed(GROUP, { id: 7, first_name: link }),
+    { callback_query: { id: 'faked', data: 'newgame:bridge', from: { id: 7, username: link }, message: typed(GROUP).message } },
+  ]) {
+    const before = messages().length;
+    await forge(update);
+    expect(messages().length).toBe(before + 1);
+    expect(messages().at(-1)).toMatch(/^🃏 Someone started a new Bridge game!\n/);
+    expect(messages().at(-1)).not.toMatch(/prize/);
+  }
+
+  const before = sent.filter((c) => c.method === 'sendMessage').length;
+  await forge(typed(-100999, { id: 7, username: link })); // the bot is not in this group
+  await forge(typed(5, { id: 7, username: link })); // a person's private chat, called a group
+  expect(sent.filter((c) => c.method === 'sendMessage').length).toBe(before);
+  expect(await groups()).toEqual([{ group_id: String(GROUP), group_name: 'Card <Club>' }]);
 });
 
 test('/newregicide: group room, membership-aware lobby, start and result posts, group leaderboard', async ({ browser }) => {

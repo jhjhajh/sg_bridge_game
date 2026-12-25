@@ -1,7 +1,7 @@
 import type { Env } from './types';
 import { verifyTelegramAuth, signJwt, verifyJwt, secretsMatch } from './auth';
 import { upsertUser, getUser, updateDisplayName, upsertGroup } from './db';
-import { sendMessage, isChatMember, parseUpdate, parseGameSelection, sendGameMenu, answerGameSelection, setBotCommands, escapeHtml, type TelegramCommand } from './telegram';
+import { sendMessage, getGroupName, getMemberName, isChatMember, parseUpdate, parseGameSelection, sendGameMenu, answerGameSelection, setBotCommands, escapeHtml, type TelegramCommand } from './telegram';
 import { GAME_CATALOG } from './games';
 import { getPlayerStats, getPairStats, type StatsSeasonScope } from './stats-db';
 import { getHandRatingChanges, getSeasonGroupLeaderboard, getSeasonLeaderboard } from './season-db';
@@ -159,46 +159,55 @@ const HELP_TEXT = [
 /** Handles one bot command from a group chat. */
 async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: string): Promise<void> {
   const token = env.TELEGRAM_BOT_TOKEN;
-  const who = `<b>@${escapeHtml(cmd.fromUsername)}</b>`;
+  // The update may be forged, so every name the bot uses comes from Telegram.
+  const [groupName, sender] = await Promise.all([
+    getGroupName(token, cmd.chatId),
+    getMemberName(token, cmd.chatId, cmd.fromUserId),
+  ]);
+  if (groupName === null) { // the bot is not in this group, so it could not answer there either
+    console.warn('Telegram command ignored: Telegram does not know this group for this bot');
+    return;
+  }
+  const who = sender ? `<b>${escapeHtml(sender)}</b>` : 'Someone';
   switch (cmd.command) {
     case 'newgame':
       await sendGameMenu(token, cmd.chatId);
       return;
     case 'newbridge': {
-      await upsertGroup(env.DB, cmd.chatId, cmd.groupName);
-      const roomCode = await createBridgeRoom(env, { groupId: cmd.chatId, groupName: cmd.groupName, origin });
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const roomCode = await createBridgeRoom(env, { groupId: cmd.chatId, groupName, origin });
       await sendMessage(token, cmd.chatId, roomCode
         ? `🃏 ${who} started a new Bridge game!\nJoin → ${origin}/bridge/#${roomCode}\n\n<i>Fancy co-op instead? /newregicide</i>`
         : '🃏 Could not start a Bridge game right now — please try again.');
       return;
     }
     case 'newregicide': {
-      await upsertGroup(env.DB, cmd.chatId, cmd.groupName);
-      const roomCode = await createRegicideRoom(env, { groupId: cmd.chatId, groupName: cmd.groupName, origin });
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const roomCode = await createRegicideRoom(env, { groupId: cmd.chatId, groupName, origin });
       await sendMessage(token, cmd.chatId, roomCode
         ? `♛ ${who} started a Regicide game — storm the castle together (1–4 players)!\nJoin → ${origin}/regicide/#${roomCode}`
         : '♛ Could not start a Regicide game right now — please try again.');
       return;
     }
     case 'newtaidi': {
-      await upsertGroup(env.DB, cmd.chatId, cmd.groupName);
-      const roomCode = await createTaiDiRoom(env, { groupId: cmd.chatId, groupName: cmd.groupName, origin });
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const roomCode = await createTaiDiRoom(env, { groupId: cmd.chatId, groupName, origin });
       await sendMessage(token, cmd.chatId, roomCode
         ? `🎴 ${who} started a Tai Di game — first to empty their hand wins (2–4 players)!\nJoin → ${origin}/taidi/#${roomCode}`
         : '🎴 Could not start a Tai Di game right now — please try again.');
       return;
     }
     case 'newconnect4': {
-      await upsertGroup(env.DB, cmd.chatId, cmd.groupName);
-      const roomCode = await createConnect4Room(env, { groupId: cmd.chatId, groupName: cmd.groupName, origin });
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const roomCode = await createConnect4Room(env, { groupId: cmd.chatId, groupName, origin });
       await sendMessage(token, cmd.chatId, roomCode
         ? `🔴 ${who} started a Connect 4 game — connect four in a row to win (2 players)!\nJoin → ${origin}/connect4/#${roomCode}`
         : '🔴 Could not start a Connect 4 game right now — please try again.');
       return;
     }
     case 'newomok': {
-      await upsertGroup(env.DB, cmd.chatId, cmd.groupName);
-      const roomCode = await createOmokRoom(env, { groupId: cmd.chatId, groupName: cmd.groupName, origin });
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const roomCode = await createOmokRoom(env, { groupId: cmd.chatId, groupName, origin });
       await sendMessage(token, cmd.chatId, roomCode
         ? `⚫ ${who} started an Omok game — connect five in a row to win (2 players)!\nJoin → ${origin}/omok/#${roomCode}`
         : '⚫ Could not start an Omok game right now — please try again.');

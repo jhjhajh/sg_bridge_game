@@ -47,6 +47,37 @@ export async function isChatMember(
   }
 }
 
+/** Asks the Bot API a question. Null when Telegram refuses or cannot be reached. */
+async function askTelegram<T>(token: string, method: string, params: Record<string, unknown>): Promise<T | null> {
+  try {
+    const res = await fetch(`${TG_API}/bot${token}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params),
+    });
+    if (!res.ok) return null;
+    const data = await res.json<{ ok: boolean; result?: T }>();
+    return data.ok ? data.result ?? null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A group's name, from Telegram itself. Null when the bot is not in that group. */
+export async function getGroupName(token: string, chatId: string): Promise<string | null> {
+  const chat = await askTelegram<{ title?: string }>(token, 'getChat', { chat_id: chatId });
+  return chat && (chat.title || 'Group');
+}
+
+/** What to call someone in a group, from Telegram itself. Null when they are not known to be in it. */
+export async function getMemberName(token: string, chatId: string, userId: number): Promise<string | null> {
+  const member = await askTelegram<{ status: string; is_member?: boolean; user?: { username?: string; first_name?: string } }>(
+    token, 'getChatMember', { chat_id: chatId, user_id: userId });
+  const present = !!member && (['member', 'administrator', 'creator'].includes(member.status) || member.is_member === true);
+  if (!present || !member.user) return null;
+  return member.user.username ? `@${member.user.username}` : member.user.first_name ?? null;
+}
+
 /** Commands the bot handles, after aliases are resolved. */
 export type CommandName = GameCommand | 'newgame' | 'leaderboard' | 'help';
 
@@ -132,12 +163,14 @@ export async function answerGameSelection(token: string, queryId: string, accept
   }
 }
 
+/**
+ * What an update asks for. The names in it are left out, so that even a forged update sent with
+ * a leaked webhook secret cannot choose what the bot says. See getGroupName and getMemberName.
+ */
 export interface TelegramCommand {
   command: CommandName;
   chatId: string;
-  groupName: string;
   fromUserId: number;
-  fromUsername: string;
 }
 
 export interface GameSelection {
@@ -145,16 +178,19 @@ export interface GameSelection {
   command: TelegramCommand | null;
 }
 
-/** Telegram ids are integers. Anything else is not a real update, and must not reach storage or a page. */
-const isChatId = (id: unknown): id is number => Number.isSafeInteger(id) && id !== 0;
+/**
+ * Telegram ids are integers: negative for groups, positive for people. Anything else is not a real
+ * group update, and must not reach storage, a page or someone's private chat.
+ */
+const isChatId = (id: unknown): id is number => Number.isSafeInteger(id) && (id as number) < 0;
 const isUserId = (id: unknown): id is number => Number.isSafeInteger(id) && (id as number) > 0;
 
 /** Only catalogued callback data in group messages may create a room. */
 export function parseGameSelection(body: unknown): GameSelection | null {
   const callback = (body as { callback_query?: {
     id?: unknown; data?: unknown;
-    message?: { chat?: { id?: unknown; type?: unknown; title?: unknown } };
-    from?: { id?: unknown; username?: unknown; first_name?: unknown };
+    message?: { chat?: { id?: unknown; type?: unknown } };
+    from?: { id?: unknown };
   } } | null)?.callback_query;
   if (!callback || typeof callback.id !== 'string' || !callback.id.trim()) return null;
   const selection: GameSelection = { callbackQueryId: callback.id, command: null };
@@ -166,10 +202,7 @@ export function parseGameSelection(body: unknown): GameSelection | null {
   selection.command = {
     command: game.telegramCommand,
     chatId: String(chat.id),
-    groupName: typeof chat.title === 'string' ? chat.title : 'Group',
     fromUserId: from.id,
-    fromUsername: typeof from.username === 'string' && from.username
-      ? from.username : typeof from.first_name === 'string' && from.first_name ? from.first_name : String(from.id),
   };
   return selection;
 }
@@ -182,8 +215,8 @@ export function parseUpdate(body: unknown): TelegramCommand | null {
   try {
     const update = body as {
       message?: {
-        chat?: { id: number; type: string; title?: string };
-        from?: { id: number; username?: string; first_name?: string };
+        chat?: { id: number; type: string };
+        from?: { id: number };
         text?: string;
       };
     };
@@ -207,9 +240,7 @@ export function parseUpdate(body: unknown): TelegramCommand | null {
     return {
       command,
       chatId: String(chat.id),
-      groupName: typeof chat.title === 'string' ? chat.title : 'Group',
       fromUserId: from.id,
-      fromUsername: from.username ?? from.first_name ?? String(from.id),
     };
   } catch {
     return null;
