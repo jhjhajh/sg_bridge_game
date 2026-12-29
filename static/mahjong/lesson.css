@@ -17,7 +17,7 @@ body:has(#training[open]) {overflow:hidden}
   padding:14px 20px;background:linear-gradient(115deg,#144941,#0d322d);border-bottom:var(--gold-edge)}
 .lesson-copy {max-width:610px}
 .lesson-copy:focus {outline:none}
-#training small {display:block;color:var(--honey);font-size:12px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
+#training .coach small {display:block;color:var(--honey);font-size:12px;font-weight:700;letter-spacing:.11em;text-transform:uppercase}
 #training h2 {font:normal 26px/1.2 Georgia,serif;padding:0;margin:2px 0}
 #training p {color:#d3ebe0;font:400 16px/1.35 system-ui;margin:0}
 #training .example {display:flex;gap:3px;--tile:38px}
@@ -33,16 +33,32 @@ body:has(#training[open]) {overflow:hidden}
   #training p {font-size:14px}
   #training .example {position:absolute;right:12px;top:12px;--tile:21px}
   #training .cta {margin-top:8px;min-height:40px;padding:8px 12px}
-  #training .lesson-table {min-height:350px}
+  #training .lesson-table {min-height:310px}
 }
-@media (max-height:500px) and (min-width:550px) {
-  #training[open] {grid-template-columns:32% 68%;grid-template-rows:auto 1fr}
+@media (max-height:500px) and (min-width:510px) {
+  /* Share the bottom row across the coach and board so neither shrinks the rack. */
+  #training[open] {
+    padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
+    container:mj-game / size;grid-template-columns:32% 68%;grid-template-rows:auto minmax(0,1fr) auto;
+  }
+  #training .lesson-table, #training .mj-table, #training .mj-play {display:contents}
+  #training .mj-table {container:none / normal}
+  #training .mj-tray {grid-column:1/-1}
+  #training .coach {overflow:auto;justify-content:safe center}
   #training header {grid-column:1/-1}
   #training .coach {display:flex;flex-direction:column;gap:8px;padding:8px}
   #training .example {display:none}
   #training p {font-size:14px}
   #training h2 {font-size:20px}
-  #training .lesson-table {min-height:265px}
+  #training .lesson-copy {flex:none}
+  #training .cta {min-height:40px;font-size:14px;padding:6px}
+  #training .coach small {letter-spacing:.04em}
+}
+@media (max-height:355px) and (orientation:landscape) {
+  #training .coach {padding:6px 8px}
+  #training .coach small, #training .mistake {font-size:11px}
+  #training p {font-size:12px}
+  #training h2 {font-size:17px}
 }
 
 @media (max-width:550px) {

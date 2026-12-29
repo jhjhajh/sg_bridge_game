@@ -166,6 +166,10 @@ for (const [profile, minTai, cap, tai, deltas] of [
       await check(page.locator('.mj-choice')).toHaveCount(14);
       await capture(page, 'desktop');
       await discard(page, 9);
+      await check(phone.locator('.mj-context strong')).toHaveText('1 Bamboo');
+      await check(phone.locator('.mj-tip')).toHaveText('East discarded');
+      await check(phone.locator('.mj-timer')).toBeVisible();
+      await capture(phone, 'claim');
       await phone.locator('.mj-pong').tap();
       await check(phone.locator('.mj-discard')).toBeVisible();
       const saved = south.state.game;
@@ -221,6 +225,16 @@ for (const [profile, minTai, cap, tai, deltas] of [
       vote(west,'no');
       await check(phone.locator('#vote-tally')).toContainText('1 No');
       await check(phone.locator('#table')).toBeVisible();
+      for (const [width,height] of [[320,568],[568,320],[844,390],[390,844]]) {
+        await phone.setViewportSize({width,height});
+        await check.poll(() => phone.evaluate(() => {
+          const bounds = ['#vote-cancel','.mj-discard','.mj-choice'].map(selector =>
+            document.querySelector(selector).getBoundingClientRect());
+          return document.documentElement.scrollWidth <= innerWidth && bounds.every(r =>
+            r.width >= 34 && r.height >= 44 && r.bottom <= innerHeight + 1 && r.left >= 0 &&
+            r.right <= innerWidth + 1);
+        })).toBe(true);
+      }
       await capture(phone, 'vote');
       await capture(page, 'vote-desktop');
       vote(clients[3],'yes');

@@ -29,7 +29,7 @@ function badge(state, seat, side) {
   return `<button type="button" class="mj-badge mj-${side}${active ? ' mj-active' : ''}" data-inspect="${seat}"
     aria-label="Inspect ${title}, ${wind(state,seat)}${active?', on turn':''}, ${detail}, score ${player.score}">
     <span class="mj-portrait">${avatar(seat)}<b>${wind(state,seat)[0]}</b></span>
-    <span class="mj-details"><strong>${me ? 'You' : title}</strong><small>${detail === 'You' ? wind(state,seat) : detail} · ${player.score > 0 ? '+' : ''}${player.score}</small></span>
+    <span class="mj-details"><strong>${me ? 'You' : title}</strong><small><span class="mj-presence">${detail === 'You' ? wind(state,seat) : detail} · </span>${player.score > 0 ? '+' : ''}${player.score}</small></span>
   </button>`;
 }
 
@@ -69,24 +69,26 @@ function actionText(action) {
 function controls(state) {
   const canDiscard = state.actions.some(a => a.type === 'discard');
   const options = state.actions.map((a,i) => a.type === 'discard' ? '' :
-    `<button type="button" class="mj-action mj-${a.type}" data-action="${i}">${actionText(a)}</button>`).join('');
+    `<button type="button" class="mj-action mj-${a.type}" data-action="${i}">${state.phase === 'claim' && a.type === 'kong' ? 'Kong' : actionText(a)}</button>`).join('');
   let title, tip;
   const watching = state.seat < 0;
   const last = state.lastDiscard;
   const who = escape(state.players[state.turn].name);
   if (state.phase === 'finished') {
-    title = state.result?.winner == null ? 'Draw' : `${escape(state.players[state.result.winner].name)} wins`;
+    title = state.result?.winner == null ? 'Draw' :
+      state.result.winner === state.seat ? 'You win' : `${escape(state.players[state.result.winner].name)} wins`;
     tip = 'Hand complete';
   } else if (state.phase === 'claim') {
-    title = `${last?.robKong ? 'Added kong' : 'Discard'} · ${tileName(last?.tile)}`;
-    tip = options ? 'Claim the tile or pass' : 'Waiting for claims';
+    title = tileName(last.tile);
+    const source = wind(state,last.seat);
+    tip = options ? source + (last.robKong ? ' added a kong' : ' discarded') : 'Waiting for claims';
     if (options && state.rules.profile === 'hk' && !state.wallCount) tip = 'Final discard · Win or pass';
   } else if (state.actions.some(a => a.type === 'win')) {
     title = 'Winning hand';
     tip = state.wallCount ? 'Win now or keep playing.' : 'Final draw · Claim your win.';
   } else if (canDiscard) {
     title = 'Your turn';
-    tip = state.wallCount ? 'Tap a tile, then choose Discard.' : 'Final turn · Choose your last discard.';
+    tip = state.wallCount ? 'Pick a tile to discard.' : 'Pick your last discard.';
   } else {
     title = `${who}’s turn`;
     tip = state.rules.profile === 'hk' ? 'All pong earns 3 faan. Tap a player to inspect.'
@@ -100,7 +102,7 @@ function controls(state) {
       ${state.deadline != null && state.phase === 'claim' ? '<time class="mj-timer"></time>' : ''}
     </div>
     <div class="mj-options">${options}
-      ${canDiscard ? '<button type="button" class="mj-action mj-discard" disabled>Discard</button>' : ''}
+      ${canDiscard ? '<button type="button" class="mj-action mj-discard" disabled>Discard<span></span></button>' : ''}
     </div>
   </div>`;
 }
@@ -191,9 +193,14 @@ export function renderTable(root, state, send) {
   const select = index => {
     view.selected = index;
     choices.forEach((b,i) => b.setAttribute('aria-pressed', String(i === index)));
-    tip.textContent = index === null ? initialTip :
-      tileName(Number(choices[index].dataset.tile)) + (selectedAction() ? ' · Selected' : '');
-    if (discard) discard.disabled = !selectedAction();
+    const name = index === null ? '' : tileName(Number(choices[index].dataset.tile));
+    if (discard) {
+      discard.disabled = !selectedAction();
+      discard.querySelector('span').textContent = discard.disabled ? '' : name;
+      tip.textContent = discard.disabled ? initialTip : 'Tap again to deselect.';
+    } else if (state.phase !== 'claim') {
+      tip.textContent = name || initialTip;
+    }
   };
   if (choices[view.selected]) select(view.selected);
   const timer = play.querySelector('.mj-timer');

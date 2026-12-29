@@ -66,7 +66,25 @@ for (const profile of ['sg', 'hk']) for (const touch of [false, true]) {
       await pick(11);
       await discard(29);
       await expect(lesson.locator('.mistake')).toContainText('North');
-      await discard(30);
+      await pick(30);
+      const submit = lesson.locator('.mj-discard');
+      await expect(submit).toHaveAccessibleName('Discard North wind');
+      if (touch) {
+        for (const [width,height] of [[320,568],[568,320],[667,375],[844,390],[390,844]]) {
+          await page.setViewportSize({width,height});
+          await expect.poll(() => lesson.evaluate(dialog => {
+            const targets = [...dialog.querySelectorAll('.mj-choice,.mj-discard')];
+            return dialog.scrollWidth <= innerWidth && targets.length === 15 && targets.every(button => {
+              const r = button.getBoundingClientRect();
+              return r.width >= 34 && r.height >= 44 && r.left >= 0 && r.right <= innerWidth + 1 &&
+                r.bottom <= innerHeight + 1 && button.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+            });
+          })).toBe(true);
+        }
+      }
+      await press('#training .mj-discard',true);
+      await expect(lesson.locator('.mj-context strong')).toHaveText('3 Characters');
+      await expect(lesson.locator('.mj-tip')).toHaveText('North discarded');
       await expect.poll(() => page.evaluate(() => window.lastAudio?.state)).toBe('running');
       expect(await page.evaluate(() => window.pulses)).toBe(2);
       await page.evaluate(() => window.lastAudio.suspend());
@@ -93,11 +111,21 @@ for (const profile of ['sg', 'hk']) for (const touch of [false, true]) {
       expect(creates).toMatchObject([{practice:true,profile}]);
       await expect(page.locator('#mj-sound')).toBeChecked();
       await expect(page.locator('#nudge')).toBeHidden();
+      const audio = page.locator('#table-audio');
+      await expect(audio).toHaveAttribute('aria-pressed','true');
+      await press('#table-audio',true);
+      await expect(page.locator('#mj-sound')).not.toBeChecked();
+      await press('#table-audio');
       await press('#guide');
+      await press('#mj-contrast');
+      await press('#mj-no-labels');
       await press('#mj-sound');
       await press('#help .close');
       await page.reload();
       await expect(page.locator('#mj-sound')).not.toBeChecked();
+      await expect(audio).toHaveAttribute('aria-pressed','false');
+      await expect(page.locator('html')).toHaveClass(/mj-contrast/);
+      await expect(page.locator('#table .mj-choice svg text').first()).toBeHidden();
       await expect(page.locator('#table .mj-choice')).toHaveCount(14);
       await confirm('#reset',false);
       await expect(page.locator('#table .mj-choice')).toHaveCount(14);

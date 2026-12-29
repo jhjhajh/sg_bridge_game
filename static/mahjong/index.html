@@ -23,6 +23,7 @@
     <button type="button" id="nudge" hidden>Nudge</button>
     <button type="button" id="vote-start" hidden>Vote to end</button>
     <button type="button" id="reset" hidden>Abandon game</button>
+    <button type="button" id="table-audio" aria-label="Sound effects"></button>
     <button type="button" id="guide" disabled>Guide</button>
     <a id="exit" href="/mahjong/" hidden>Exit</a>
   </header>
@@ -42,7 +43,7 @@
           <option value="sg">Singapore</option>
           <option value="hk">Hong Kong Old Style</option>
         </select>
-        <button type="button" id="learn" class="secondary">Learn Mahjong</button>
+        <button type="button" id="learn" class="secondary">Learn Mahjong <span>8 guided steps</span></button>
         <button type="button" id="practice" class="cta">Practise with bots <span aria-hidden="true">→</span></button>
         <button type="button" id="create" class="secondary">Play multiplayer</button>
         <details>
@@ -112,8 +113,13 @@
   <dialog id="help">
     <button class="close" aria-label="Close">×</button>
     <p class="eyebrow" id="guide-profile"></p>
-    <h2>How to play</h2>
+    <h2>Guide &amp; settings</h2>
     <label><input type="checkbox" id="mj-sound"> Sound effects and turn reminders</label>
+    <details open><summary>Display preferences</summary>
+      <label><input type="checkbox" id="mj-no-motion"> Reduce motion</label>
+      <label><input type="checkbox" id="mj-contrast"> High contrast</label>
+      <label><input type="checkbox" id="mj-no-labels"> Hide tile labels</label>
+    </details>
     <p>Your turn gets a reminder after 45 seconds. Take your time. Nothing plays automatically.</p>
     <p id="live-tips">After 60 seconds one seated opponent can nudge you in the room. Exit keeps your seat. Vote to end requires three explicit Yes votes out of four seats within one minute. Play continues. Voting waits during claims. Passing returns everyone to the lobby and resets table scores. The unfinished hand is unranked. Completed results stay.</p>
     <p>Build <b>four sets and a pair</b>. East starts. Your draws are automatic. Pick an unwanted tile, then confirm your discard. Watch for a chance to claim another player’s discard.</p>
@@ -127,11 +133,6 @@
     <details><summary id="count-title">Counting tai and points</summary>
       <p id="tai"></p>
       <div id="score-guide"></div>
-    </details>
-    <details open><summary>Display preferences</summary>
-      <label><input type="checkbox" id="mj-no-motion"> Reduce motion</label>
-      <label><input type="checkbox" id="mj-contrast"> High contrast</label>
-      <label><input type="checkbox" id="mj-no-labels"> Hide tile labels</label>
     </details>
   </dialog>
 </body>

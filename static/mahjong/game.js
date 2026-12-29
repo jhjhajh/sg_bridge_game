@@ -1,5 +1,5 @@
 import { showVote, hideVote } from './vote.js';
-import { followTurn, clearTurn, receiveNudge } from './cues.js';
+import { followTurn, clearTurn, receiveNudge, bindSoundButton } from './cues.js';
 import { renderTable, tile, avatar } from './table.js';
 import { bindLesson } from './lesson.js';
 import { profileFor } from './profiles.js';
@@ -49,6 +49,7 @@ el('lesson').innerHTML = [
   ['Pong', 'Three identical', [31, 31, 31]],
   ['Pair', 'Two identical', [9, 9]],
 ].map(([name, desc, tiles]) => `<div><div>${tiles.map(tile).join('')}</div><b>${name}</b>${desc}</div>`).join('');
+bindSoundButton(el('table-audio'));
 el('guide').disabled = false;
 el('guide').onclick = el('how').onclick = () => {
   const rules = state?.rules ?? options();

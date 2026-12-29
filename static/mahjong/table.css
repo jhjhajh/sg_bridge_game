@@ -145,7 +145,7 @@
 .mj-details strong, .mj-details small {
   display:block; max-width:min(12cqw,22cqh,120px); text-overflow:ellipsis; overflow:hidden; white-space:nowrap;
 }
-.mj-details small {color:#c0e0d8; margin-top:1px; font-size:.84em}
+.mj-details small {color:#c0e0d8; margin-top:1px; font-size:max(10px,.84em); font-variant-numeric:tabular-nums}
 .mj-badge.mj-north,.mj-badge.mj-south {
   left:calc(50% - 35cqh); transform:translateX(-100%);
 }
@@ -161,7 +161,7 @@
   font-family:Georgia,serif; animation:mj-call 1.4s both; pointer-events:none;
 }
 .mj-tray {
-  flex:none; padding:clamp(10px,2.1cqh,22px) max(5px, env(safe-area-inset-right)) max(7px,env(safe-area-inset-bottom));
+  flex:none; padding:clamp(10px,2.1cqh,22px) 5px max(7px,env(safe-area-inset-bottom));
   background:linear-gradient(#153935,#051e20); border-top:1px solid #927145;
 }
 .mj-hand {
@@ -173,6 +173,9 @@ button.mj-choice {
 }
 button.mj-choice[aria-pressed=true] {transform:translateY(-17%)}
 .mj-choice[aria-pressed=true] .mj-tile {outline:3px solid #ffc44b; box-shadow:0 5px 0 #d18c27,0 7px 18px #ffdc6a7a}
+button.mj-draw[aria-pressed=false]::before {
+  content:''; position:absolute; top:-7px; left:26%; right:26%; height:4px; border-radius:3px; background:#8cf1d4;
+}
 button.mj-draw { margin-left:calc(.32 * var(--tile)); animation:mj-draw .26s ease-out }
 .mj-controls {
   display:flex; align-items:center; justify-content:space-between; gap:10px;
@@ -184,7 +187,14 @@ button.mj-draw { margin-left:calc(.32 * var(--tile)); animation:mj-draw .26s eas
   max-width:min(54cqw,550px); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
 .mj-tip { display:block; font-size:clamp(12px,1.85cqh,16px); color:#c6e2d7 }
-.mj-timer { color:#ffdea0; font-weight:800; font-variant-numeric:tabular-nums }
+.mj-timer {
+  padding:4px 6px; background:#583c20; border-radius:8px; min-width:3em; text-align:center;
+  color:#ffdea0; font-weight:800; font-variant-numeric:tabular-nums }
+.mj-controls:has(.mj-discard) .mj-context strong::before {
+  content:''; display:inline-block; width:.55em; height:.55em; vertical-align:.1em; margin-right:.5em;
+  border-radius:50%; background:#83edc9; box-shadow:0 0 8px #65ffcb80;
+}
+.mj-discard span {display:block; font-size:.9em}
 .mj-options {display:flex; flex-wrap:wrap; gap:6px}
 .mj-options:empty {display:none}
 .mj-table .mj-action, .mj-table .mj-close {
@@ -194,7 +204,10 @@ button.mj-draw { margin-left:calc(.32 * var(--tile)); animation:mj-draw .26s eas
 .mj-table .mj-discard, .mj-table .mj-win {
   color:#082d2b; min-width:132px; background:linear-gradient(#ffe29d,#efb856); border-color:#fcd886;
 }
+.mj-table .mj-discard {min-height:54px; min-width:150px; padding:5px 12px}
 .mj-table .mj-pass {background:#14382f}
+.mj-options .mj-action:not(.mj-discard,.mj-pass,.mj-win) {background:#146655; border-color:#78d8b8}
+.mj-context:has(.mj-tile) strong {color:#fff3d7}
 .mj-table .mj-discard:disabled {background:#455c55; border-color:#668075; color:#c4d6d1; cursor:default}
 .mj-inspect {
   --tile:38px; padding:22px; margin:auto; background:#123a37; border:1px solid #c59e5f; border-radius:18px;
@@ -239,7 +252,7 @@ button.mj-draw { margin-left:calc(.32 * var(--tile)); animation:mj-draw .26s eas
   .mj-badge.mj-east,.mj-badge.mj-west {top:14%}
   .mj-badge.mj-east {left:84%;right:auto}
   .mj-badge.mj-west {left:16%}
-  .mj-details strong,.mj-details small {max-width:15cqw}
+  .mj-details strong,.mj-details small {max-width:18cqw}
 }
 @container mj-stage (aspect-ratio < 1.6) and (height < 490px) {
   .mj-board {--u:min(1.03cqw,.94cqh); top:52%}
@@ -247,7 +260,7 @@ button.mj-draw { margin-left:calc(.32 * var(--tile)); animation:mj-draw .26s eas
   .mj-portrait {width:24px}
   .mj-meta {font-size:10px}
   .mj-badge.mj-north {top:2.6%}
-  .mj-badge.mj-east,.mj-badge.mj-west {top:13.8%}
+  .mj-badge.mj-east,.mj-badge.mj-west {top:12%}
   .mj-badge.mj-south {bottom:2.6%}
 }
 @container mj-stage (aspect-ratio < .86) {
@@ -268,34 +281,65 @@ button.mj-draw { margin-left:calc(.32 * var(--tile)); animation:mj-draw .26s eas
   .mj-badge.mj-west {left:3cqw; right:auto; top:56%}
   .mj-badge.mj-east {right:3cqw; left:auto}
 }
-@container mj-stage (height < 200px) and (width > 490px) {
-  .mj-badge.mj-north,.mj-badge.mj-south {left:calc(50% - 58cqh);transform:translateX(-100%)}
-  .mj-badge.mj-north {top:10%}
-  .mj-badge.mj-west {top:50%}
-}
 @container mj-stage (height < 345px) {
   .mj-meta {top:8px; font-size:10px}
 }
-@container mj-game (width < 620px) and (height > 475px) {
-  .mj-hand {--tile:min(12.25cqw,5.65cqh); flex-wrap:wrap; max-width:calc(7.79 * var(--tile));
-    row-gap:calc(.36 * var(--tile)); margin:0 auto calc(.15 * var(--tile) + 9px)}
-  .mj-context {gap:8px; position:relative; --tile:25px}
-  .mj-context strong {max-width:74cqw; font-size:15px}
+/* Short screens with a wide tray still need all four seats clear of the wall. */
+@container mj-stage (height < 285px) and (aspect-ratio > 1.22) {
+  .mj-board {--u:min(.51cqw,1.23cqh); top:50%}
+  .mj-stage .mj-badge {
+    flex-direction:row; text-align:left; transform:none; padding:3px 6px; gap:4px; font-size:11px;
+  }
+  .mj-badge.mj-north, .mj-badge.mj-west {left:clamp(3%,50cqw - 66cqh - 120px,25%)}
+  .mj-badge.mj-east, .mj-badge.mj-south {left:auto; right:clamp(3%,50cqw - 66cqh - 120px,25%)}
+  .mj-badge.mj-north, .mj-badge.mj-east {top:clamp(37px,25%,65px)}
+  .mj-badge.mj-south, .mj-badge.mj-west {bottom:12%; top:auto}
+  .mj-details strong, .mj-details small {max-width:min(15cqw,86px)}
+}
+@container mj-stage (height < 285px) and (width < 475px) {
+  .mj-stage .mj-badge {gap:3px; padding:3px}
+  .mj-details strong, .mj-details small {max-width:11cqw}
+  .mj-details .mj-presence {display:none}
+}
+@container mj-stage (height < 135px) {
+  .mj-meta {display:none}
+  .mj-badge.mj-north, .mj-badge.mj-east {top:5%}
+  .mj-badge.mj-south, .mj-badge.mj-west {bottom:5%}
+}
+@container mj-game (width < 710px) or (height <= 475px) {
+  .mj-context {gap:6px; --tile:26px}
+  .mj-context strong {max-width:70cqw; font-size:15px}
   .mj-tip {font-size:12px}
-  .mj-table .mj-action {min-width:0; padding:8px 12px; font-size:14px}
-  .mj-table .mj-discard {min-width:88px}
-  .mj-controls {gap:6px}
+  .mj-controls {gap:6px; width:98%; min-height:48px}
+  .mj-options {gap:5px}
+  .mj-table .mj-action {min-width:50px; padding:6px 10px; font-size:14px; min-height:46px}
+  .mj-table .mj-discard {min-width:118px; min-height:50px; padding:4px 8px}
   .mj-tray {padding-top:14px}
 }
-@container mj-game (height < 475px) {
-  .mj-tray {padding-block:7px 4px; display:flex; gap:14px; align-items:center}
-  .mj-hand {--tile:min(4.4cqw,11.2cqh); margin:0 auto 5px}
-  .mj-context {--tile:18px; gap:5px}
-  .mj-context strong {font-size:13px; max-width:23cqw}
-  .mj-context:has(.mj-timer) strong {max-width:calc(25cqw - 54px)}
-  .mj-tip {display:none}
-  .mj-controls {width:26cqw; gap:3px; justify-content:center}
-  .mj-table .mj-action {padding:5px 9px; font-size:12px; min-height:32px; min-width:0}
+/* Keep up to seven tiles per row even when the coach or a vote shortens the table. */
+@container mj-game (width < 620px) and (aspect-ratio < 1.55) {
+  .mj-hand {
+    --tile:clamp(11cqw,7.2cqh,12.25cqw); flex-wrap:wrap; max-width:calc(7.79 * var(--tile));
+    row-gap:calc(.41 * var(--tile)); margin:0 auto calc(.16 * var(--tile) + 11px);
+  }
+  .mj-options:not(:has(.mj-discard)) {flex:auto; justify-content:flex-end}
+  .mj-options:not(:has(.mj-discard)) button {flex:1; max-width:145px}
+}
+/* Landscape phones use the full width for the hand. The action row stays
+   below it on narrow devices and moves beside it when both fit comfortably. */
+@container mj-game (height <= 475px) and (aspect-ratio >= 1.55) {
+  .mj-tray {padding-top:11px; padding-bottom:max(5px,env(safe-area-inset-bottom))}
+  .mj-hand {--tile:min(6.25cqw,max(34px,14cqh)); margin:0 auto calc(.16 * var(--tile) + 6px)}
+  .mj-controls {min-height:44px}
+  .mj-table .mj-action {min-height:44px; padding-block:3px}
+}
+@container mj-game (height <= 475px) and (width >= 760px) {
+  .mj-tray {display:flex; gap:10px; align-items:center}
+  .mj-hand {--tile:min(4.65cqw,15cqh); margin:0 auto calc(.16 * var(--tile))}
+  .mj-controls {width:25cqw; gap:5px; justify-content:center; text-align:center}
+  .mj-context strong {max-width:24cqw}
+  .mj-context:has(.mj-timer) strong {max-width:calc(25cqw - 83px); white-space:normal; font-size:14px}
+  .mj-table .mj-discard {width:18cqw}
 }
 .mj-contrast .mj-stage {background:#003428}
 .mj-contrast .mj-tile {outline:1px solid #082d2b}

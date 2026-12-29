@@ -178,9 +178,12 @@ test('private practice, untimed bot responses, guide, small touch layouts and fo
       ws.onmessage = () => resolve(0);
     }), room);
     expect(closeCode).toBe(4404);
-    for (const [width, height] of [[320,740],[844,390],[390,844]]) {
+    for (const [width, height] of [[320,568],[320,740],[568,320],[667,375],[844,390],[390,844]]) {
       await p.setViewportSize({ width, height });
       await fits(p);
+      const box = await p.locator('.mj-choice').first().boundingBox();
+      expect(box.width).toBeGreaterThanOrEqual(34);
+      expect(box.height).toBeGreaterThanOrEqual(44);
     }
     await p.locator('.mj-badge[data-inspect="2"]').tap();
     await expect(p.locator('.mj-inspect')).toContainText('concealed');

@@ -1,4 +1,5 @@
 html, body {
+  --nav-height:calc(52px + env(safe-area-inset-top));
   background: #062523;
   color: #fff3d8;
   font-family: system-ui, sans-serif;
@@ -16,21 +17,26 @@ body [hidden] { display:none !important }
 body :focus-visible { outline:3px solid var(--honey); outline-offset:3px }
 #nav, .pair, .selects, .rank, #seats li, #lesson { display:flex; align-items:center; gap:12px }
 #nav {
-  height:52px; font-size:14px; background:#051f20; gap:clamp(3px,1vw,16px);
-  padding:0 clamp(6px,2vw,32px); border-bottom:var(--edge)
+  height:var(--nav-height); font-size:14px; background:#051f20; gap:clamp(3px,1vw,16px);
+  padding:env(safe-area-inset-top) max(clamp(6px,2vw,32px),env(safe-area-inset-right)) 0 max(clamp(6px,2vw,32px),env(safe-area-inset-left)); border-bottom:var(--edge)
 }
 #nav a, #nav button, .link {
   font:inherit; font-weight:620; color:var(--mint); text-decoration:none;
   border:none; background:none; padding:10px 6px; cursor:pointer; white-space:nowrap;
 }
 #nav :is(a,button):hover, .link:hover { color:#fff }
+#nav :is(a,button) {display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+#nav #table-audio {min-width:52px; border:var(--edge); border-radius:12px}
+#nav #table-audio[aria-pressed=true] {background:#155347;color:#fff}
+body:not(:has(#table:not([hidden]))) #table-audio {display:none}
 #nav .brand { color:var(--pale) }
 #nav #invite { color:var(--honey); letter-spacing:1px; font-variant-numeric:tabular-nums }
 #nav #reset { color:#ffaaa0 }
 #status { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--honey) }
-#table { height:calc(100dvh - 52px); min-height:260px }
+#table, #training .lesson-table {padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+#table { height:calc(100dvh - var(--nav-height)); min-height:260px }
 .center {
-  min-height:calc(100dvh - 52px); display:grid; align-content:center; align-items:center;
+  min-height:calc(100dvh - var(--nav-height)); display:grid; align-content:center; align-items:center;
   grid-template-columns:minmax(0,1.15fr) minmax(335px,.88fr); gap:6vw;
   max-width:1080px; margin:auto; padding:36px 32px
 }
@@ -78,6 +84,9 @@ summary span { font-size:12px; color:var(--pale); font-weight:400; margin-left:4
 .panel select { cursor:pointer; margin:8px 0 0 }
 .panel .profile-label { padding:0; font-weight:650 }
 .panel #profile-select { border-color:#f5c76c80; margin-bottom:12px }
+#learn span {display:inline-block; font-size:12px; font-weight:500; margin-left:4px; color:var(--pale)}
+#help label {display:flex; align-items:center; min-height:44px; cursor:pointer}
+#help input {flex:none}
 #rule-note { margin-bottom:0 }
 #join { border-block-start:var(--edge); padding:8px 0 16px }
 #code { text-align:center; text-transform:uppercase; letter-spacing:.2em }
@@ -129,8 +138,13 @@ body>dialog p b { color:#fff3d8 }
   .center { padding:18px; gap:24px; grid-template-columns:1fr 320px; max-width:850px }
 }
 
+/* A reconnect or a vote result must leave the action buttons readable. */
+#table:not([hidden]) ~ #notice, #turn-note {
+  bottom:auto; top:calc(var(--nav-height) + 6px);
+}
+#ballot:not([hidden]) ~ :is(#turn-note,#notice) {top:calc(var(--nav-height) + 66px)}
 #turn-note {
-  position:fixed;top:58px;left:50%;transform:translateX(-50%);margin:0;
+  position:fixed;left:50%;transform:translateX(-50%);margin:0;
   width:max-content;max-width:92vw;padding:10px 16px;border-radius:14px;
   background:#ffdf95;color:#092a25;box-shadow:0 3px 12px #011c1d77;
   font:600 14px/1.35 system-ui;text-align:center;z-index:190;pointer-events:none
@@ -149,7 +163,7 @@ body>dialog p b { color:#fff3d8 }
   height:60px;display:flex;align-items:center;justify-content:center;gap:8px;
   padding:0 8px;background:#123b38;border-bottom:var(--gold-edge);font-size:14px
 }
-#ballot:not([hidden]) + #table {height:calc(100dvh - 112px)}
+#ballot:not([hidden]) + #table {height:calc(100dvh - var(--nav-height) - 60px); min-height:195px}
 #ballot strong,#ballot span {display:block}
 #vote-info {color:var(--pale);font-size:13px}
 #vote-time {color:var(--honey);font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
@@ -158,10 +172,14 @@ body>dialog p b { color:#fff3d8 }
 #ballot #vote-yes {background:#ffdaa1;color:#40260d}
 #ballot button:disabled {opacity:.6;cursor:default}
 @media(max-width:510px) {
+  body:has(#table:not([hidden])) #nav .brand {display:none}
+  #nav:has(#nudge:not([hidden])) #table-audio {display:none}
+  #nav #table-audio {min-width:48px}
   #nav:has(#vote-start:not([hidden])) .brand {display:none}
   #ballot {justify-content:space-between;font-size:13px;gap:3px}
   #ballot button {padding:0 8px}
 }
 @media(max-width:360px) {
+  #nav:has(#results:not([hidden])) #table-audio {display:none}
   #nav:has(#vote-start:not([hidden])):has(#nudge:not([hidden])) #invite {display:none}
 }
