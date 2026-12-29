@@ -17,6 +17,14 @@ Choose a ruleset, then **Learn Mahjong** to play one guided East hand. Find a su
 
 The read-only `GET /api/mahjong/lesson` takes only the selected rules. It constructs a fixed example using the real engine, then returns East’s views and suggested moves. It cannot read or change a room or write a score. Lesson decisions remain on the device.
 
+## Sound, reminders and leaving
+
+- Sound starts off. Enable **Sound effects and turn reminders** in Guide, or use **Sound** / **Mute** in the lesson. This device remembers the preference when local storage is available. Short Web Audio effects accompany draws, discards, accepted claims, wins and reminders. They need a gesture in the current page. A muted or backgrounded browser may stay silent.
+- On your normal turn a visual reminder appears once after 45 seconds. Practice and live turns remain untimed. The lesson has no timer. Live claims still use the existing 15-second clock.
+- At 60 seconds another seated player can **Nudge** the connected current player once for that turn. The server checks the seat, revision, elapsed time, recipient connection and shared limit. Reconnecting cannot reset that limit. Only the recipient gets the message, and reminder sounds are at least 30 seconds apart. There are no external notifications or permissions.
+- **Exit** disconnects without surrendering your seat. Reopen the room while it is available. **Abandon game** asks first. In the lesson it closes the example. In practice it ends your private room and removes the saved hand. Neither changes ranked scores. In live play only the current host can use it while someone is offline. Everyone returns to the lobby with their seats and zero table totals. The unfinished hand is unranked, with no new penalty. Completed results and pending writes stay intact.
+- Turn timestamps and the nudge flag are optional fields in existing room storage. An older active turn starts its reminder clock on the first save after upgrade. No new alarm, binding, schema, third-party service or bot setting is required for these controls.
+
 ## At the table
 
 - **Practise with bots** starts a private, untimed, unranked session with three computer players. You can refresh in the same tab. A session-storage key is required, and the room code alone cannot open it.

@@ -87,6 +87,21 @@ test('hub to a four-player game, room code, guest isolation, desktop discard, to
       expect(JSON.stringify(c.state())).not.toMatch(/tg_|guest_|"wall"|"responses"|"passed"/);
     }
     const hand = south.state().game.hand;
+    const revision = east.state().revision;
+    await expect(page.locator('#reset')).toBeHidden();
+    await expect(south.page.locator('#nudge')).toBeHidden();
+    await expect(page.locator('#turn-note')).toContainText('Your turn', {timeout:55000});
+    await expect(page.locator('#turn-note')).toBeHidden({timeout:10000});
+    await expect(south.page.locator('#nudge')).toBeVisible({timeout:20000});
+    await expect(guest.page.locator('#nudge')).toBeHidden();
+    await expect(page.locator('#nudge')).toBeHidden();
+    await south.page.locator('#nudge').tap();
+    await expect(page.locator('#turn-note')).toContainText('nudged');
+    await expect(clients[2].page.locator('#nudge')).toBeHidden();
+    expect(east.state().revision).toBe(revision);
+    await south.page.reload();
+    await expect(south.page.locator('.mj-choice')).toHaveCount(13);
+    await expect(south.page.locator('#nudge')).toBeHidden();
     await fits(page);
     await fits(south.page);
     await page.locator('.mj-choice').first().focus();
@@ -109,6 +124,18 @@ test('hub to a four-player game, room code, guest isolation, desktop discard, to
     await expect.poll(() => east.state().game.players[1].discards.length).toBe(1);
     await capture(page, 'mahjong-live-desktop');
     await capture(south.page, 'mahjong-live-touch');
+    await clients[3].page.goto(worker.origin + '/');
+    await expect(page.locator('#reset')).toBeVisible();
+    await expect(south.page.locator('#reset')).toBeHidden();
+    page.once('dialog', dialog => dialog.dismiss());
+    await page.locator('#reset').click();
+    await expect(page.locator('#table')).toBeVisible();
+    page.once('dialog', dialog => dialog.accept());
+    await page.locator('#reset').click();
+    await expect(south.page.locator('#lobby')).toBeVisible();
+    expect(east.state().seats).toHaveLength(4);
+    expect(east.state().seats.every(s => !s.score)).toBe(true);
+    expect(await worker.db.prepare('SELECT COUNT(*) AS n FROM mahjong_games').first('n')).toBe(0);
     for (const c of clients) expect(c.errors).toEqual([]);
   } finally { await Promise.all(clients.map(c => c.context.close())); }
 });

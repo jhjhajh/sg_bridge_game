@@ -12,6 +12,24 @@ for (const profile of ['sg', 'hk']) for (const touch of [false, true]) {
       : {viewport:{width:1366,height:900}});
     const page = await context.newPage();
     const errors = [], creates = [];
+    // Observe real audio nodes; the browser still enforces its gesture policy.
+    await page.addInitScript(() => {
+      window.pulses = 0;
+      const create = AudioContext.prototype.createOscillator;
+      AudioContext.prototype.createOscillator = function() {
+        window.lastAudio = this;
+        window.pulses++;
+        return create.call(this);
+      };
+    });
+    const confirm = async (selector, accept) => {
+      const result = page.waitForEvent('dialog').then(async d => {
+        expect(d.message()).toContain('Abandon game?');
+        if (accept) await d.accept(); else await d.dismiss();
+      });
+      await press(selector);
+      await result;
+    };
     page.on('pageerror', e => errors.push(e.message));
     page.on('request', r => { if (r.url().endsWith('/api/mahjong/create')) creates.push(r.postDataJSON()); });
     await page.route('**/*', route => new URL(route.request().url()).origin === worker.origin ? route.continue() : route.abort());
@@ -37,16 +55,25 @@ for (const profile of ['sg', 'hk']) for (const touch of [false, true]) {
       await pick(11);
       await press('#restart-lesson');
       await expect(lesson.locator('h2')).toHaveText('Find 3 Bamboo');
-      await press('#leave-lesson');
+      await confirm('#leave-lesson',false);
+      await expect(lesson).toBeVisible();
+      await confirm('#leave-lesson',true);
       await expect(lesson).toBeHidden();
+      expect(await page.evaluate(() => window.pulses)).toBe(0);
       await press('#learn',true);
+      await press('#lesson-audio');
+      await expect(page.locator('#lesson-audio')).toHaveAttribute('aria-pressed','true');
       await pick(11);
       await discard(29);
       await expect(lesson.locator('.mistake')).toContainText('North');
       await discard(30);
+      await expect.poll(() => page.evaluate(() => window.lastAudio?.state)).toBe('running');
+      expect(await page.evaluate(() => window.pulses)).toBe(2);
+      await page.evaluate(() => window.lastAudio.suspend());
       await press('#training .mj-pass');
       await expect(lesson.locator('.mistake')).toContainText('chi');
       await press('#training .mj-chi');
+      await expect.poll(() => page.evaluate(() => window.lastAudio.state)).toBe('running');
       await discard(29);
       await press('#training .mj-pong');
       await discard(26);
@@ -57,12 +84,34 @@ for (const profile of ['sg', 'hk']) for (const touch of [false, true]) {
       await expect(lesson.locator('h2')).toContainText(profile === 'hk' ? '4 faan' : '4 tai');
       await expect(lesson.locator('p')).toContainText(profile === 'hk' ? '24 practice points' : '96 practice points');
       await capture('win');
+      expect(await page.evaluate(() => window.pulses)).toBeGreaterThanOrEqual(10);
       expect(creates).toEqual([]);
       if (touch) { await press('#restart-lesson'); await press('#skip-lesson'); }
       else await press('#training .cta');
       await expect(lesson).toBeHidden();
       await expect(page.locator('#table .mj-stage[data-profile="' + profile + '"]')).toBeVisible({timeout:20000});
       expect(creates).toMatchObject([{practice:true,profile}]);
+      await expect(page.locator('#mj-sound')).toBeChecked();
+      await expect(page.locator('#nudge')).toBeHidden();
+      await press('#guide');
+      await press('#mj-sound');
+      await press('#help .close');
+      await page.reload();
+      await expect(page.locator('#mj-sound')).not.toBeChecked();
+      await expect(page.locator('#table .mj-choice')).toHaveCount(14);
+      await confirm('#reset',false);
+      await expect(page.locator('#table .mj-choice')).toHaveCount(14);
+      const code = new URL(page.url()).hash.slice(1);
+      await confirm('#reset',true);
+      await expect(page.locator('#home')).toBeVisible();
+      expect(await page.evaluate(code => sessionStorage.getItem('mahjong-'+code), code)).toBeNull();
+      await press('#practice');
+      await expect(page.locator('#table .mj-choice')).toHaveCount(14);
+      await expect(lesson).toBeHidden();
+      await press('#table .mj-choice');
+      await press('#table .mj-discard');
+      await expect(page.locator('#table .mj-choice')).toHaveCount(13);
+      expect(await page.evaluate(() => window.pulses)).toBe(0);
       expect(await worker.db.prepare('SELECT COUNT(*) AS n FROM mahjong_games').first('n')).toBe(0);
       expect(errors).toEqual([]);
     } finally {await context.close();}

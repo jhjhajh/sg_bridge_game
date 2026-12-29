@@ -128,3 +128,17 @@ body>dialog p b { color:#fff3d8 }
   #hero { --tile:64px }
   .center { padding:18px; gap:24px; grid-template-columns:1fr 320px; max-width:850px }
 }
+
+#turn-note {
+  position:fixed;top:58px;left:50%;transform:translateX(-50%);margin:0;
+  width:max-content;max-width:92vw;padding:10px 16px;border-radius:14px;
+  background:#ffdf95;color:#092a25;box-shadow:0 3px 12px #011c1d77;
+  font:600 14px/1.35 system-ui;text-align:center;z-index:190;pointer-events:none
+}
+#nav #nudge {background:#165148;border:1px solid #80dcbd77;border-radius:12px;padding:9px}
+@media (max-width:510px) {
+  #nav:has(:is(#reset,#nudge):not([hidden])) .brand {display:none}
+}
+@media (max-width:390px) {
+  #nav:has(#reset:not([hidden])):has(#nudge:not([hidden])) #invite {display:none}
+}

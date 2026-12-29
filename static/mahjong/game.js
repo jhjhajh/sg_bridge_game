@@ -1,3 +1,4 @@
+import { followTurn, clearTurn, receiveNudge } from './cues.js';
 import { renderTable, tile, avatar } from './table.js';
 import { bindLesson } from './lesson.js';
 import { profileFor } from './profiles.js';
@@ -71,6 +72,14 @@ function updateSettings() {
 el('profile-select').onchange = el('min-tai').onchange = el('cap').onchange = updateSettings;
 updateSettings();
 bindLesson(options);
+el('reset').onclick = () => {
+  if (!state?.game) return;
+  if (state.practice) {
+    if (confirm('Abandon game? This ends private practice and clears this table’s points. No ranked scores change.')) send('abandon');
+  } else if (confirm('Abandon game? A player is offline. Everyone returns to the lobby and table scores reset. Completed leaderboard results stay.')) {
+    send('lobby');
+  }
+};
 el('board').onclick = async () => {
   const rules = options();
   el('leader-profile').textContent = profileFor(rules).name;
@@ -137,9 +146,6 @@ el('copy').onclick = el('invite').onclick = async () => {
     await navigator.clipboard.writeText(location.origin + '/mahjong/#' + room);
     notify('Invite link copied.');
   } catch { notify('Share room code ' + room + ' with friends.'); }
-};
-el('reset').onclick = () => {
-  if (confirm('A player is offline. Abandon the hand and reset table scores? Completed leaderboard results stay.')) send('lobby');
 };
 el('signin').onclick = () => login(() => location.reload());
 el('results').onclick = () => el('hand-result').showModal();
@@ -209,6 +215,7 @@ function results(s) {
 }
 
 function render(s) {
+  followTurn(state, s, send);
   state = s;
   const finished = s.game?.phase === 'finished';
   const offline = s.seats.find(p => !p.connected);
@@ -218,7 +225,7 @@ function render(s) {
   el('status').textContent = s.practice ? 'Practice' : offline && s.game ? offline.name + ' offline' : '';
   el('results').hidden = !finished;
   el('signin').hidden = s.practice || s.signedIn || s.seats.length < 4;
-  el('reset').hidden = !(s.seat >= 0 && s.host === s.seat && s.game && offline && !finished);
+  el('reset').hidden = !(s.seat >= 0 && s.host === s.seat && s.game && (s.practice || (offline && !finished)));
   if (!finished) el('hand-result').close();
   if (!s.game) return lobby(s);
   show('table');
@@ -228,6 +235,7 @@ function render(s) {
 }
 
 function stopTimers() {
+  clearTurn();
   clearInterval(heartbeat);
   clearTimeout(watchdog);
   clearTimeout(reconnect);
@@ -273,6 +281,7 @@ function connect() {
     clearTimeout(watchdog);
     if (event.data === 'pong') return;
     const data = JSON.parse(event.data);
+    if (data.type === 'nudge') return receiveNudge(data.revision);
     if (data.type === 'error') return notify(data.message);
     if (data.type === 'state') {
       // A room code can be reused after expiry. Drop a stale practice key.
@@ -293,6 +302,12 @@ function connect() {
   ws.onclose = event => {
     if (ws !== socket || leaving) return;
     stopTimers();
+    if (event.code === 4410 && state?.practice) {
+      leaving = true;
+      try { sessionStorage.removeItem('mahjong-' + room); } catch { /* expired */ }
+      location.replace('/mahjong/');
+      return;
+    }
     if ([4404, 4409].includes(event.code)) {
       leaving = true;
       state = null;

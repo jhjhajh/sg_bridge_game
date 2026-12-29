@@ -1,3 +1,4 @@
+import { cue, bindSoundButton } from './cues.js';
 import { renderTable, tile, tileName } from './table.js';
 import { profileFor } from './profiles.js';
 import { loadLesson } from './load-lesson.js';
@@ -23,8 +24,8 @@ export function bindLesson(options) {
   dialog.id = 'training';
   dialog.setAttribute('aria-label', 'Learn Mahjong');
   dialog.innerHTML = `<header>
-      <strong>Learn Mahjong</strong><button id="restart-lesson">Restart</button>
-      <button id="skip-lesson">Skip to practice</button><button id="leave-lesson">Exit</button>
+      <strong>Learn Mahjong</strong><button id="lesson-audio" aria-label="Sound effects"></button><button id="restart-lesson">Restart</button>
+      <button id="skip-lesson">Skip to practice</button><button id="leave-lesson">Abandon game</button>
     </header>
     <section class="coach">
       <div class="lesson-copy" tabindex="-1" role="status" aria-live="polite" aria-atomic="true">
@@ -36,6 +37,7 @@ export function bindLesson(options) {
     <div class="lesson-table"></div>`;
   document.body.append(dialog);
   const find = selector => dialog.querySelector(selector);
+  bindSoundButton(find('#lesson-audio'));
   const board = find('.lesson-table');
   const copy = find('.lesson-copy');
   const error = find('.mistake');
@@ -69,6 +71,7 @@ export function bindLesson(options) {
           : 'That is legal. For this hand choose ' + action.type + ' to complete the example.';
         return;
       }
+      cue(move.type === 'discard' || move.type === 'win' ? move.type : 'claim');
       advance(index + 1);
     });
     if (index === 0) {
@@ -104,7 +107,13 @@ export function bindLesson(options) {
     } finally { learn.disabled = false; }
   };
   find('#restart-lesson').onclick = () => { board.replaceChildren(); advance(0); };
-  find('#leave-lesson').onclick = () => dialog.close();
+  find('#leave-lesson').onclick = () => {
+    if (confirm('Abandon game? Your lesson progress will be cleared. No scores change.')) dialog.close();
+  };
+  dialog.oncancel = event => {
+    event.preventDefault();
+    find('#leave-lesson').click();
+  };
   dialog.onclose = () => { board.replaceChildren(); learn.focus(); };
   find('.cta').onclick = find('#skip-lesson').onclick = () => {
     dialog.close();

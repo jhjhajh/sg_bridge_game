@@ -44,3 +44,12 @@ body:has(#training[open]) {overflow:hidden}
   #training h2 {font-size:20px}
   #training .lesson-table {min-height:265px}
 }
+
+@media (max-width:550px) {
+  #training header {justify-content:space-between;flex-wrap:wrap}
+  #training header strong {display:none}
+  #training header button {font-size:12px;padding-inline:3px}
+}
+@media (max-width:350px) {
+  #training header button {font-size:11px}
+}

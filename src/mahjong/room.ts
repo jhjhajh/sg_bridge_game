@@ -25,6 +25,10 @@ type State = {
   handNumber: number;
   revision: number;
   game: Game | null;
+  // Optional for rooms saved before the reminder feature.
+  turnSince?: number;
+  turnRevision?: number;
+  nudged?: boolean;
   claimUntil: number | null;
   botAt: number | null;
   expires: number | null;
@@ -34,6 +38,7 @@ type State = {
 
 const TTL = 30 * 60_000;
 const CLAIM_MS = 15_000;
+const NUDGE_MS = 60_000;
 const BOT_MS = 850;
 const seatFor = (p: Person, bot = false): Seat => ({ ...p, bot, score: 0 });
 const member = (id: string) => /^tg_[1-9]\d*$/.test(id);
@@ -94,6 +99,9 @@ export class MahjongRoom extends DurableObject<Env> {
       type: 'state', roomCode: state.roomCode, groupName: seat >= 0 ? state.groupName : undefined, seat, host, seats,
       revision: state.revision, rules: state.rules, practice: state.practice, signedIn: member(id),
       game: game && { ...game, handNumber: state.handNumber, now: Date.now(), deadline: state.claimUntil,
+        turnSince: game.phase === 'turn' ? state.turnSince : undefined,
+        nudgeAllowed: game.phase === 'turn' && !state.practice && !state.nudged &&
+          seat >= 0 && seat !== game.turn && seats[game.turn].connected,
         players: game.players.map((p, i) => ({ ...p, ...seats[i] })) },
     });
   }
@@ -101,6 +109,11 @@ export class MahjongRoom extends DurableObject<Env> {
   // Store the state and its next wake-up together. Activity, claims, retries
   // and bots share the DO's single alarm. Practice pauses while disconnected.
   private async save(state: State, notify = true) {
+    if (state.game?.phase === 'turn' && state.turnRevision !== state.revision) {
+      state.turnRevision = state.revision;
+      state.turnSince = Date.now();
+      state.nudged = false;
+    }
     if (this.sessions.size) state.expires = null;
     else state.expires ??= Date.now() + TTL;
     if (state.practice && this.sessions.size && botSeat(state) >= 0) state.botAt ??= Date.now() + BOT_MS;
@@ -210,6 +223,35 @@ export class MahjongRoom extends DurableObject<Env> {
       if (!person) return;
       const state = await this.ctx.storage.get<State>('room');
       if (!state) return;
+      if (msg.type === 'nudge') {
+        // Resolve both identities here. The sender cannot specify a recipient,
+        // message or timestamp. Persist before delivery, even across reconnects.
+        const game = state.game;
+        const seat = state.seats.findIndex(s => s.id === person.id && !s.bot);
+        const target = game && state.seats[game.turn];
+        const receiver = target && [...this.sessions].find(([,p]) => p.id === target.id);
+        if (state.practice || !game || game.phase !== 'turn' || !receiver || !member(person.id) ||
+            seat < 0 || seat === game.turn || msg.revision !== state.revision ||
+            state.nudged || state.turnSince == null || Date.now() - state.turnSince < NUDGE_MS) {
+          return this.send(ws, { type:'error', message:'Nudge unavailable for this turn.' });
+        }
+        state.nudged = true;
+        await this.save(state);
+        this.send(receiver[0], { type:'nudge', revision:state.revision });
+        return;
+      }
+      if (msg.type === 'abandon' && state.practice && state.seats[0]?.id === person.id &&
+          state.game && msg.revision === state.revision && !state.pending.length) {
+        // Only a private bot room can be discarded. Live rooms use the existing
+        // host/offline 'lobby' transition, preserving seats and queued results.
+        await this.ctx.storage.transaction(async txn => {
+          await txn.deleteAlarm();
+          await txn.delete('room');
+        });
+        this.sessions.delete(ws);
+        ws.close(4410, 'Practice ended');
+        return;
+      }
       if (msg.type === 'sync') return this.snapshot(ws, state, person.id);
       const revision = state.revision;
       const error = this.update(state, person, msg);

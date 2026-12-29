@@ -145,3 +145,54 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   expect(await db.prepare('SELECT SUM(games_played) FROM mahjong_stats').first('SUM(games_played)')).toBe(4);
   players.forEach(p => p.ws.close());
 }, 60_000);
+
+for (const profile of ['sg','hk']) it(profile + ' permits one private nudge per idle turn and protects active hands', async () => {
+  const {players, open, state, patch} = await start(profile === 'hk' ? 'QWRT' : 'QWRS');
+  const [east, south, west, north] = players;
+  const guest = await open('guest_2');
+  const initial = await state();
+  if (profile === 'hk') {
+    const rules = { profile:'hk', minTai:3, cap:13 } as const;
+    const { createGame } = await import('../src/mahjong/engine');
+    await patch({rules, game:createGame(rules,0,0)});
+  }
+  const errors = (p: typeof east) => p.frames.filter(f => f.type === 'error').length;
+  const nudges = (p: typeof east) => p.frames.filter(f => f.type === 'nudge').length;
+  async function deny(p: typeof east, type='nudge', revision=initial.revision) {
+    const n = errors(p);
+    p.send(type,undefined,revision);
+    await poll(() => errors(p)).toBe(n+1);
+  }
+  expect(initial.turnSince).toBeGreaterThan(0);
+  await deny(south);
+  await deny(east,'abandon');
+  await deny(east,'lobby');
+  await patch({turnSince: Date.now()-61000});
+  await deny(east);
+  await deny(guest);
+  await deny(west,'nudge',initial.revision-1);
+  expect(nudges(east)).toBe(0);
+  const before = await state();
+  const failures = errors(south)+errors(west);
+  south.send('nudge');
+  west.send('nudge');
+  await poll(() => nudges(east)).toBe(1);
+  await poll(() => errors(south)+errors(west)).toBe(failures+1);
+  expect([south,west,north,guest].map(nudges)).toEqual([0,0,0,0]);
+  expect(await state()).toMatchObject({game:before.game, revision:initial.revision, pending:[],nudged:true});
+  const again = await open('tg_2');
+  await deny(again);
+  expect(nudges(east)).toBe(1);
+  expect(again.view().game.nudgeAllowed).toBe(false);
+  east.send('play',east.view().game.actions.find((a:any)=>a.type==='discard'));
+  await poll(() => east.view().revision).toBe(initial.revision+1);
+  await deny(again,'nudge',initial.revision);
+  await deny(west);
+  north.ws.close();
+  await poll(() => east.view().seats[3].connected).toBe(false);
+  await deny(again,'lobby',east.view().revision);
+  east.send('lobby');
+  await poll(() => east.view().game).toBeNull();
+  expect((await state()).pending).toEqual([]);
+  for (const p of [east,again,west,guest]) p.ws.close();
+}, 60000);
