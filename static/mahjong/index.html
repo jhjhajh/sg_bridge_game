@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#082d2b">
+  <title>Singapore Mahjong · funCentral</title>
+  <script src="/fc-host.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/mahjong/game.css">
+  <link rel="stylesheet" href="/mahjong/table.css">
+  <script defer src="/fc-auth.js"></script>
+  <script type="module" src="/mahjong/game.js"></script>
+</head>
+<body>
+  <header id="nav">
+    <a href="/" class="brand">‹ funCentral</a>
+    <span id="status" role="status"></span>
+    <button type="button" id="invite" hidden aria-label="Copy invite"></button>
+    <button type="button" id="signin" hidden>Sign in</button>
+    <button type="button" id="results" hidden>Score</button>
+    <button type="button" id="reset" hidden>End hand</button>
+    <button type="button" id="guide" disabled>Guide</button>
+    <a id="exit" href="/mahjong/" hidden>Exit</a>
+  </header>
+  <main>
+    <section id="home" class="center" hidden>
+      <div class="showpiece">
+        <div id="hero" aria-hidden="true"><div class="seal"></div></div>
+        <p class="eyebrow">Singapore</p>
+        <h1>Mahjong</h1>
+        <p class="sub">Four winds. One table.</p>
+      </div>
+      <div class="panel">
+        <h2>Take a seat</h2>
+        <p id="profile" class="muted"></p>
+        <button type="button" id="practice" class="cta">Practise with bots <span aria-hidden="true">→</span></button>
+        <button type="button" id="create" class="secondary">Create a room</button>
+        <details>
+          <summary>Table rules <span id="settings-summary">1 tai minimum · 5 tai cap</span></summary>
+          <div class="selects">
+            <label>Minimum<select id="min-tai"><option value="1">1 tai</option><option value="2">2 tai</option></select></label>
+            <label>Cap<select id="cap"><option value="5">5 tai</option><option value="10">10 tai</option></select></label>
+          </div>
+          <p>Applies to new tables. The leaderboard counts completed hands with four signed-in players.</p>
+        </details>
+        <form id="join">
+          <label for="code">Have a room code?</label>
+          <div class="pair">
+            <input id="code" placeholder="CODE" required maxlength="4" pattern="[A-Za-z2-9]{4}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button class="secondary">Join room</button>
+          </div>
+        </form>
+        <div class="pair">
+          <button class="link" id="how">How to play</button>
+          <button class="link" id="board">Leaderboard</button>
+        </div>
+      </div>
+    </section>
+    <section id="lobby" class="center" hidden>
+      <div class="showpiece">
+        <p id="group" class="eyebrow"></p>
+        <h1 id="room"></h1>
+        <button id="copy" class="secondary">Copy invite link</button>
+      </div>
+      <div class="panel">
+        <h2 id="occupied"></h2>
+        <p class="muted" id="rules"></p>
+        <ol id="seats"></ol>
+        <div id="controls"></div>
+      </div>
+    </section>
+    <section id="table" aria-label="Mahjong table" hidden></section>
+    <p id="notice" role="alert" hidden></p>
+  </main>
+  <dialog id="login">
+    <button class="close" aria-label="Close">×</button>
+    <h2>Play with friends</h2>
+    <p>Sign in with Telegram to host or take a live seat. You can watch and practise without signing in.</p>
+    <div data-telegram></div>
+    <div data-dev-login class="hidden"><input aria-label="Test display name" placeholder="Test display name"><button class="secondary">Dev sign-in</button></div>
+  </dialog>
+  <dialog id="hand-result">
+    <button class="close" aria-label="Close">×</button>
+    <div id="scores"></div>
+  </dialog>
+  <dialog id="leaders">
+    <button class="close" aria-label="Close">×</button>
+    <h2>Leaderboard</h2>
+    <p>Net points from completed four-player hands, across all house settings. Practice is unranked.</p>
+    <div id="rankings"></div>
+  </dialog>
+  <dialog id="help">
+    <button class="close" aria-label="Close">×</button>
+    <p class="eyebrow">Singapore house rules</p>
+    <h2>How to play</h2>
+    <p>Build <b>four sets and a pair</b>. East starts. Your draws are automatic. Pick an unwanted tile, then confirm your discard. Watch for a chance to claim another player’s discard.</p>
+    <div id="lesson"></div>
+    <p>Use <b>Win</b> when your hand is complete and meets the minimum. A <b>kong</b> uses four identical tiles and earns a replacement draw. Every flower, season and animal is set aside and replaced automatically.</p>
+    <details open><summary>Claiming a discard</summary>
+      <p>Only the next player can chi. Anyone else at the table can pong, kong or win. Live claims last 15 seconds, then unanswered choices pass. Practice waits for you.</p>
+      <p>Win beats kong, pong and chi, in that order. The nearest winner in turn order takes a tie. You can also win on the fourth tile added to a pong.</p>
+    </details>
+    <details><summary>Counting tai and points</summary>
+      <p id="tai"></p>
+      <p>Earn 1 tai for each animal, your flower or season, a dragon set, your seat wind set or the round wind set. East is 1, South 2, West 3 and North 4. Your wind can score twice.</p>
+      <p>All pong or a half flush earns 2. A full flush earns 4. Ping Hu earns 4 without bonuses, 1 with bonuses. It needs all runs, a non-scoring pair and a multiple wait when winning by discard.</p>
+      <p>Points double per tai up to the cap. On a discard the thrower pays twice the base, others pay once. All pay double on a self-draw or Thirteen Wonders. No side payments. The last 15 tiles are reserved. A draw scores zero.</p>
+      <p>East stays on a win or draw. Otherwise the deal moves one seat. After four dealer changes the round wind advances.</p>
+    </details>
+    <details open><summary>Display preferences</summary>
+      <label><input type="checkbox" id="mj-no-motion"> Reduce motion</label>
+      <label><input type="checkbox" id="mj-contrast"> High contrast</label>
+      <label><input type="checkbox" id="mj-no-labels"> Hide tile labels</label>
+    </details>
+  </dialog>
+</body>
+</html>

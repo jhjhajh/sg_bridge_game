@@ -143,6 +143,7 @@ export interface Env {
   TAIDI_ROOM: DurableObjectNamespace;
   CONNECT4_ROOM: DurableObjectNamespace;
   OMOK_ROOM: DurableObjectNamespace;
+  MAHJONG_ROOM: DurableObjectNamespace;
   SIXNIMMT_ROOM: DurableObjectNamespace;
   WORDAGENTS_ROOM: DurableObjectNamespace;
   WORDAGENTS_AEO_DECK?: string;

@@ -14,12 +14,15 @@ import { getTaiDiLeaderboard, getTaiDiStats, getTaiDiGroupLeaderboard } from './
 import { getConnect4Leaderboard, getConnect4Stats, getConnect4GroupLeaderboard } from './connect4/db';
 import { getOmokLeaderboard, getOmokStats, getOmokGroupLeaderboard } from './omok/db';
 import { readTeamConfig } from './wordagents/packs';
+import { createMahjongRoom, mahjongRoute } from './mahjong/routes';
+import { leaderboard as mahjongBoard } from './mahjong/stats';
 
 export { GameRoom } from './game-room';
 export { RegicideRoom } from './regicide/room';
 export { TaiDiRoom } from './taidi/room';
 export { Connect4Room } from './connect4/room';
 export { OmokRoom } from './omok/room';
+export { MahjongRoom } from './mahjong/room';
 export { SixNimmtRoom } from './sixnimmt/room';
 export { WordAgentsRoom } from './wordagents/room';
 export { Flip7Room } from './flip7/room';
@@ -213,6 +216,14 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
         : '⚫ Could not start an Omok game right now — please try again.');
       return;
     }
+    case 'newmahjong': {
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const code = await createMahjongRoom(env, generateRoomCode, { groupId: cmd.chatId, groupName });
+      await sendMessage(token, cmd.chatId, code
+        ? `🀄 ${who} started Singapore Mahjong (4 players)!\nJoin → ${origin}/mahjong/#${code}`
+        : 'Could not start Singapore Mahjong. Please try again.');
+      return;
+    }
     case 'newsixnimmt': {
       const roomCode = await createSixNimmtRoom(env);
       await sendMessage(token, cmd.chatId, roomCode
@@ -237,15 +248,16 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
     case 'leaderboard': {
       const bridgeSeason = seasonAt(bridgeNow(env));
       // A missing/broken Regicide, Tai Di or Connect 4 table must never take the Bridge board down with it.
-      const [bridge, regicide, taidi, connect4, omok] = await Promise.all([
+      const [bridge, regicide, taidi, connect4, mahjong, omok] = await Promise.all([
         getSeasonGroupLeaderboard(env.DB, bridgeSeason, cmd.chatId),
         getRegicideGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Regicide group board unavailable', err); return []; }),
         getTaiDiGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Tai Di group board unavailable', err); return []; }),
         getConnect4GroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Connect 4 group board unavailable', err); return []; }),
+        mahjongBoard(env.DB, undefined, 5, cmd.chatId).then(board => board.top).catch(() => []),
         getOmokGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Omok group board unavailable', err); return []; }),
       ]);
-      if (bridge.top.length === 0 && regicide.length === 0 && taidi.length === 0 && connect4.length === 0 && omok.length === 0) {
-        await sendMessage(token, cmd.chatId, '🏆 No games played in this group yet! Try /newbridge, /newregicide, /newtaidi, /newconnect4 or /newomok.');
+      if (bridge.top.length === 0 && regicide.length === 0 && taidi.length === 0 && connect4.length === 0 && omok.length === 0 && mahjong.length === 0) {
+        await sendMessage(token, cmd.chatId, '🏆 No games played in this group yet! Try /newbridge, /newregicide, /newtaidi, /newconnect4, /newomok or /newmahjong.');
         return;
       }
       const rank = (i: number) => MEDALS[i] ?? `${i + 1}.`;
@@ -264,9 +276,12 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
       const omokRows = omok.length
         ? omok.map((e, i) => `${rank(i)} ${escapeHtml(e.displayName)} — ${e.rating} (${e.wins}W / ${e.draws}D / ${e.gamesPlayed}G)`).join('\n')
         : '<i>No games yet — /newomok</i>';
+      const mahjongRows = mahjong.length
+        ? mahjong.map(e => `${rank(e.rank - 1)} ${escapeHtml(e.displayName)} — ${e.points} pts (${e.wins}W / ${e.gamesPlayed}G)`).join('\n')
+        : '<i>No games yet — /newmahjong</i>';
       // Name the season only once there is more than one.
       const bridgeTitle = startedSeasons(bridgeNow(env)).length > 1 ? `Bridge · ${bridgeSeason.name}` : 'Bridge';
-      await sendMessage(token, cmd.chatId, `🏆 <b>Group Leaderboard</b>\n\n🃏 <b>${bridgeTitle}</b>\n${bridgeRows}\n\n♛ <b>Regicide</b>\n${regicideRows}\n\n🎴 <b>Tai Di</b>\n${taidiRows}\n\n🔴 <b>Connect 4</b>\n${connect4Rows}\n\n⚫ <b>Omok</b>\n${omokRows}`);
+      await sendMessage(token, cmd.chatId, `🏆 <b>Group Leaderboard</b>\n\n🃏 <b>${bridgeTitle}</b>\n${bridgeRows}\n\n♛ <b>Regicide</b>\n${regicideRows}\n\n🎴 <b>Tai Di</b>\n${taidiRows}\n\n🔴 <b>Connect 4</b>\n${connect4Rows}\n\n⚫ <b>Omok</b>\n${omokRows}\n\n🀄 <b>Singapore Mahjong</b>\n${mahjongRows}`);
       return;
     }
     case 'help':
@@ -561,6 +576,8 @@ export default {
       if (!room) return new Response('Missing room', { status: 400 });
       return env.CONNECT4_ROOM.getByName(room).fetch(new Request('https://internal/debug/patch', { method: 'POST', body: await request.text() }));
     }
+
+    if (url.pathname.startsWith('/api/mahjong/')) return mahjongRoute(request, env, generateRoomCode);
 
     // --- 6 nimmt! (casual multiplayer) ---
     if (url.pathname === '/api/sixnimmt/create' && request.method === 'POST') {

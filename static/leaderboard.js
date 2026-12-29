@@ -8,6 +8,7 @@ window.FunLeaderboard = (() => {
     regicide: { label: 'Regicide', url: '/api/regicide/leaderboard', stats: (e) => `${e.bestDefeated}/12 · ${e.gamesPlayed}G` },
     taidi: { label: 'Tai Di', url: '/api/taidi/leaderboard', stats: (e) => `${e.wins}W / ${e.gamesPlayed}G` },
     connect4: { label: 'Connect 4', url: '/api/connect4/leaderboard', stats: (e) => `${e.wins}W / ${e.draws ?? 0}D / ${e.gamesPlayed}G` },
+    mahjong: { label: 'Mahjong', url: '/api/mahjong/leaderboard', stats: (e) => `${e.wins}W / ${e.draws}D / ${e.gamesPlayed}G` },
     omok: { label: 'Omok', url: '/api/omok/leaderboard', stats: (e) => `${e.wins}W / ${e.draws ?? 0}D / ${e.gamesPlayed}G` },
   };
   const medals = ['🥇', '🥈', '🥉'];
@@ -36,7 +37,7 @@ window.FunLeaderboard = (() => {
     const row = (e, me) => `<div class="lb-row${me ? ' lb-me' : ''}">
       <span class="lb-rank">${me ? `#${e.rank}` : (medals[e.rank - 1] || `#${e.rank}`)}</span>
       <span class="lb-name">${me ? 'You' : esc(e.displayName)}</span>
-      <span class="lb-elo">${e.elo}${e.provisional ? '<span class="lb-provisional" title="Provisional: fewer than 20 rated games this season">P</span>' : ''}</span>
+      <span class="lb-elo">${game === 'mahjong' ? e.points : e.elo}${e.provisional ? '<span class="lb-provisional" title="Provisional: fewer than 20 rated games this season">P</span>' : ''}</span>
       <span class="lb-stats">${esc(GAMES[game].stats(e))}</span>
     </div>`;
     let html = data.top.map((e) => row(e, false)).join('');
@@ -65,12 +66,14 @@ window.FunLeaderboard = (() => {
     mounts.set(el, revision);
     // Omok is an independent addition: a stalled request must not delay the
     // existing boards or callers waiting for their first render.
+    const pendingMahjong = fetchBoard('mahjong');
     const pendingOmok = fetchBoard('omok');
     const boards = {
       bridge: bridgeData !== undefined ? bridgeData : await fetchBoard('bridge'),
       regicide: await fetchBoard('regicide'),
       taidi: await fetchBoard('taidi'),
       connect4: await fetchBoard('connect4'),
+      mahjong: { top: [], me: null, loading: true },
       omok: { top: [], me: null, loading: true },
     };
     let current = game;
@@ -81,7 +84,9 @@ window.FunLeaderboard = (() => {
       const tabs = Object.entries(GAMES).map(([key, g]) =>
         `<button type="button" class="lb-tab${key === current ? ' active' : ''}" data-game="${key}" aria-pressed="${key === current}">${g.label}</button>`).join('');
       const seasons = current === 'bridge' ? seasonSwitch(boards.bridge) : '';
-      const foot = current === 'bridge' ? (footer ? `<div class="lb-footer">${footer}</div>` : '') : current === 'taidi' ? TAIDI_FOOTER : current === 'connect4' ? CONNECT4_FOOTER : current === 'omok' ? OMOK_FOOTER : REGICIDE_FOOTER;
+      const foot = current === 'mahjong'
+        ? '<div class="lb-footer">Net points · Four-player hands only</div>'
+        : current === 'bridge' ? (footer ? `<div class="lb-footer">${footer}</div>` : '') : current === 'taidi' ? TAIDI_FOOTER : current === 'connect4' ? CONNECT4_FOOTER : current === 'omok' ? OMOK_FOOTER : REGICIDE_FOOTER;
       el.innerHTML = `<div class="lb-card"><div class="lb-header">🏆 Leaderboard</div><div class="lb-tabs" role="group" aria-label="Leaderboard game">${tabs}</div>${seasons}${rows(current, boards[current])}${foot}</div>`;
       for (const b of el.querySelectorAll('.lb-tab')) b.addEventListener('click', () => { current = b.dataset.game; draw(); });
       for (const b of el.querySelectorAll('.lb-season')) {
@@ -101,6 +106,7 @@ window.FunLeaderboard = (() => {
       draw();
     };
     refresh();
+    void pendingMahjong.then((data) => { boards.mahjong = data; refresh(); });
     void pendingOmok.then((data) => { boards.omok = data; refresh(); });
   }
 

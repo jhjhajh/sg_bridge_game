@@ -91,6 +91,8 @@ const ALIASES: Record<string, CommandName> = {
   newtaidigame: 'newtaidi',
   newconnect4: 'newconnect4',
   newconnect4game: 'newconnect4',
+  newmahjong: 'newmahjong',
+  newmahjonggame: 'newmahjong',
   newsixnimmt: 'newsixnimmt',
   newwordagents: 'newwordagents',
   newwordagentsgame: 'newwordagents',

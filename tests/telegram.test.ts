@@ -16,6 +16,8 @@ describe('parseUpdate', () => {
     ['/newtaidi', 'newtaidi'],
     ['/newtaidigame', 'newtaidi'],
     ['/newomok', 'newomok'],
+    ['/newmahjong', 'newmahjong'],
+    ['/NewMahjongGame@funCentral_bot', 'newmahjong'],
     ['/NewFlip7@funCentral_bot', 'newflip7'],
     ['/newflip7game', 'newflip7'],
     ['/newomokgame', 'newomok'],

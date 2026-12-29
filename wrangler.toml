@@ -78,6 +78,15 @@ class_name = "SixNimmtRoom"
 tag = "v8"
 new_sqlite_classes = ["SixNimmtRoom"]
 
+[[durable_objects.bindings]]
+name = "MAHJONG_ROOM"
+class_name = "MahjongRoom"
+
+[[migrations]]
+# Leave v9 and v10 available for Slow Leak and Ink & Alibi.
+tag = "v11"
+new_sqlite_classes = ["MahjongRoom"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "sg-bridge-users"
