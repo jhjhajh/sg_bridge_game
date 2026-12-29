@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { build } from 'esbuild';
-import { readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { mkdtemp, rm, readFile } from 'node:fs/promises';
 
 // Test-only workerd entry point. The production Worker exposes none of these
 // controls. Timing and wall contents are deterministic for claim races.
@@ -31,22 +33,35 @@ export default { fetch() { return new Response(); } };
 let mf: Miniflare;
 let db: Awaited<ReturnType<Miniflare['getD1Database']>>;
 let rooms: Awaited<ReturnType<Miniflare['getDurableObjectNamespace']>>;
-beforeAll(async () => {
+let storage: string;
+async function boot() {
   const bundle = await build({ stdin: { contents: entry, resolveDir: process.cwd() }, bundle: true, write: false,
     format: 'esm', platform: 'neutral', external: ['cloudflare:*'] });
   mf = new Miniflare(convertV4MiniflareOptions({
-    modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2024-12-01',
+    resourcePersistencePath: storage, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2024-12-01',
     compatibilityFlags: ['nodejs_compat'], d1Databases: ['DB'],
     durableObjects: { ROOM: { className: 'TestRoom', useSQLite: true } },
   }));
   await mf.ready;
   rooms = await mf.getDurableObjectNamespace('ROOM');
   db = await mf.getD1Database('DB');
+}
+beforeAll(async () => {
+  storage = await mkdtemp(join(tmpdir(),'mahjong-room-'));
+  await boot();
 }, 60_000);
-afterAll(async () => { await mf?.dispose(); });
+afterAll(async () => {
+  await mf?.dispose();
+  if (storage) await rm(storage,{recursive:true,force:true});
+});
 
 async function start(code: string) {
-  const stub = rooms.get(rooms.idFromName(code));
+  let stub = rooms.get(rooms.idFromName(code));
+  async function restart() {
+    await mf.dispose();
+    await boot();
+    stub = rooms.get(rooms.idFromName(code));
+  }
   const post = (path: string, data = {}) => stub.fetch('https://local/' + path, { method: 'POST', body: JSON.stringify(data) });
   const state = async () => (await stub.fetch('https://local/test-state')).json<any>();
   const patch = (data: object) => post('test-patch', data);
@@ -72,7 +87,7 @@ async function start(code: string) {
   await poll(() => host.view().seats.length).toBe(4);
   host.send('start');
   await poll(() => host.view().game?.phase).toBe('turn');
-  return { players, state, patch, open, tick: () => post('test-tick') };
+  return { players, state, patch, open, restart, tick: () => post('test-tick') };
 }
 
 it('accepts one discard across duplicate requests, hides hands and rejects a stale or unauthorized play', async () => {
@@ -115,6 +130,11 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   game.players[2].hand = [0, 1, 2, 9, 10, 11, 18, 19, 20, 31, 31, 31, 4];
   game.players[3].hand = [4, 4, 7];
   await patch({ game });
+  vote(east,'proposeYes');
+  await poll(() => south.view().voting?.poll?.yes).toBe(1);
+  vote(south,'yes');
+  await poll(() => west.view().voting?.poll?.yes).toBe(2);
+  const token = west.view().voting.token;
   east.send('play', { type: 'discard', tile: 4 });
   await poll(() => west.view().game.phase).toBe('claim');
   const framesBefore = west.frames.length;
@@ -123,15 +143,26 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   expect(west.frames.length).toBe(framesBefore);
   west.send('play', { type: 'win' }, revision + 1);
   await poll(() => west.view().game.actions).toEqual([]);
+  // A third vote must never steal a win while the claim window resolves.
+  vote(west,'yes',token);
+  await poll(() => west.frames.some(f => f.type === 'error')).toBe(true);
+  expect((await state()).voting.poll.replies).toEqual([true,true,null,null]);
   await patch({ claimUntil: Date.now() - 100 });
   await tick();
   await poll(() => east.view().game.phase).toBe('finished');
+  expect(east.view().game.result.winner).toBe(2);
+  expect(east.view().voting).toBeUndefined();
+  vote(east,'yes',token);
+  await poll(() => east.frames.some(f => f.type === 'error')).toBe(true);
   expect(east.view().game.result.winner).toBe(2);
   expect(east.view().game.players.map((p: any) => !!p.hand)).toEqual([false, false, true, false]);
   expect((await state()).pending).toHaveLength(1);
   east.send('start');
   await poll(() => east.view().game.handNumber).toBe(2);
   expect(east.view().game.dealer).toBe(1);
+  expect(east.view().voting.poll).toBeUndefined();
+  vote(south,'yes',token,east.view().revision);
+  await poll(() => south.frames.some(f => f.type === 'error')).toBe(true);
   const before = await state();
   for (const file of ['0001_users', '0017_mahjong']) {
     const sql = await readFile('migrations/' + file + '.sql', 'utf8');
@@ -191,8 +222,105 @@ for (const profile of ['sg','hk']) it(profile + ' permits one private nudge per 
   north.ws.close();
   await poll(() => east.view().seats[3].connected).toBe(false);
   await deny(again,'lobby',east.view().revision);
-  east.send('lobby');
-  await poll(() => east.view().game).toBeNull();
+  await deny(east,'lobby',east.view().revision);
+  expect((await state()).game).not.toBeNull();
   expect((await state()).pending).toEqual([]);
   for (const p of [east,again,west,guest]) p.ws.close();
 }, 60000);
+
+type Client = Awaited<ReturnType<typeof start>>['players'][number];
+function vote(p:Client, choice:string, token = p.view().voting?.token, revision = p.view().revision) {
+  p.ws.send(JSON.stringify({type:'abandonVote', choice, token, revision}));
+}
+async function rejected(p:Client, choice:string, token?:string, revision?:number) {
+  const errors = () => p.frames.filter(f => f.type==='error').length;
+  const before = errors();
+  vote(p,choice,token,revision);
+  await poll(errors).toBe(before+1);
+}
+
+it('rejects forged, stale and duplicate votes, expires safely and rate-limits proposals', async () => {
+  const {players, state, patch, open, tick} = await start('VOTE');
+  const [a,b,c,d] = players;
+  const guest = await open('tg_9');
+  expect(guest.view().voting).toBeUndefined();
+  const before = await state();
+  const initial = before.voting.token;
+  await rejected(guest,'proposeYes',initial);
+  await rejected(a,'yes');
+  await rejected(a,'proposeYes',initial,before.revision-1);
+  vote(b,'proposeYes');
+  await poll(() => a.view().voting?.poll?.yes).toBe(1);
+  const token = a.view().voting.token;
+  expect(token).not.toBe(initial);
+  await rejected(guest,'yes',token);
+  await rejected(b,'yes',token);
+  await rejected(a,'cancel',token);
+  await rejected(a,'yes',initial);
+  await rejected(a,'yes',token,before.revision-1);
+  await rejected(a,'proposeYes',token);
+  vote(b,'cancel');
+  await poll(() => a.view().voting.ended).toBe('cancelled');
+  await rejected(a,'proposeYes');
+  await patch({nextProposalAt:0});
+  vote(a,'proposeYes');
+  await poll(() => c.view().voting?.poll?.yes).toBe(1);
+  vote(c,'no');
+  await poll(() => d.view().voting?.poll?.no).toBe(1);
+  await rejected(c,'yes');
+  vote(d,'no');
+  await poll(() => b.view().voting.ended).toBe('declined');
+  await patch({nextProposalAt:0});
+  vote(b,'proposeYes');
+  await poll(() => a.view().voting?.poll?.yes).toBe(1);
+  const {voting} = await state();
+  voting.poll.expiresAt = Date.now()-100;
+  await patch({voting});
+  await rejected(a,'yes',voting.token);
+  await tick();
+  await poll(() => a.view().voting.ended).toBe('expired');
+  await rejected(b,'proposeYes');
+  expect(await state()).toMatchObject({revision:before.revision,game:before.game,pending:[],turnSince:before.turnSince});
+  players.concat(guest).forEach(p=>p.ws.close());
+},60000);
+
+it('keeps explicit votes through a cold restart, requires three reachable seats and ends exactly once', async () => {
+  const {players, state, open, restart} = await start('COLD');
+  const [a,b,c,d] = players;
+  const before = await state();
+  c.ws.close();
+  d.ws.close();
+  await poll(() => a.view().seats.filter((s:any)=>s.connected).length).toBe(2);
+  await rejected(a,'proposeYes');
+  const back = await open('tg_3');
+  vote(b,'proposeYes');
+  await poll(() => a.view().voting?.poll?.yes).toBe(1);
+  vote(a,'yes');
+  await poll(() => back.view().voting?.poll?.yes).toBe(2);
+  const saved = (await state()).voting;
+  for (const p of [a,b,back]) p.ws.close();
+  await restart();
+  const east = await open('tg_1');
+  const west = await open('tg_3');
+  expect(east.view().voting.poll).toMatchObject({mine:true,yes:2,no:0});
+  expect((await state()).voting).toEqual(saved);
+  await rejected(west,'yes');
+  expect((await state()).game).toEqual(before.game);
+  const south = await open('tg_2');
+  const north = await open('tg_4');
+  await rejected(south,'yes');
+  const errors = () => [west,north].flatMap(p => p.frames.filter(f => f.type === 'error')).length;
+  const earlier = errors();
+  expect(earlier).toBe(1); // West already tried with only two reachable seats.
+  vote(west,'yes');
+  vote(north,'yes');
+  await poll(()=>east.view().game).toBeNull();
+  await poll(errors).toBe(earlier+1);
+  expect(await state()).toMatchObject({revision:before.revision+1,game:null,handNumber:0,pending:[]});
+  expect(east.view().seats).toHaveLength(4);
+  east.send('start');
+  await poll(()=>north.view().game?.phase).toBe('turn');
+  await rejected(north,'yes',saved.token);
+  expect(north.view().voting.poll).toBeUndefined();
+  for (const p of [east,south,west,north]) p.ws.close();
+},60000);

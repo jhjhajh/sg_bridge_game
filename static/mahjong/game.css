@@ -142,3 +142,26 @@ body>dialog p b { color:#fff3d8 }
 @media (max-width:390px) {
   #nav:has(#reset:not([hidden])):has(#nudge:not([hidden])) #invite {display:none}
 }
+
+#nav #vote-start { color:var(--honey) }
+#nav #vote-start:disabled { color:var(--pale);cursor:default }
+#ballot {
+  height:60px;display:flex;align-items:center;justify-content:center;gap:8px;
+  padding:0 8px;background:#123b38;border-bottom:var(--gold-edge);font-size:14px
+}
+#ballot:not([hidden]) + #table {height:calc(100dvh - 112px)}
+#ballot strong,#ballot span {display:block}
+#vote-info {color:var(--pale);font-size:13px}
+#vote-time {color:var(--honey);font-variant-numeric:tabular-nums;min-width:34px;text-align:center}
+#ballot button {background:#0c302c;color:var(--mint);border:var(--edge);border-radius:10px;
+  min-width:44px;height:44px;padding:0 14px;font:600 14px system-ui;cursor:pointer;touch-action:manipulation}
+#ballot #vote-yes {background:#ffdaa1;color:#40260d}
+#ballot button:disabled {opacity:.6;cursor:default}
+@media(max-width:510px) {
+  #nav:has(#vote-start:not([hidden])) .brand {display:none}
+  #ballot {justify-content:space-between;font-size:13px;gap:3px}
+  #ballot button {padding:0 8px}
+}
+@media(max-width:360px) {
+  #nav:has(#vote-start:not([hidden])):has(#nudge:not([hidden])) #invite {display:none}
+}

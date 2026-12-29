@@ -197,6 +197,40 @@ for (const [profile, minTai, cap, tai, deltas] of [
       await check.poll(() => south.state.game.handNumber).toBe(2);
       expect(south.state.game.rules).toMatchObject(rules);
 
+      // The same four authenticated people vote in hand two. The first
+      // settlement must survive the vote, the reload and subsequent practice.
+      phone.once('dialog', d => d.accept());
+      await phone.locator('#vote-start').tap();
+      await check(page.locator('#vote-tally')).toContainText('1/3 Yes');
+      await check(page.locator('#table')).toBeVisible();
+      await check(phone.locator('#vote-cancel')).toBeVisible();
+      await discard(page,9);
+      await check(phone.locator('.mj-pong')).toBeVisible();
+      await check(page.locator('#vote-yes')).toBeDisabled();
+      await phone.locator('.mj-pong').tap();
+      await check(phone.locator('.mj-discard')).toBeVisible();
+      await phone.reload();
+      await check(phone.locator('#vote-info')).toContainText('You voted Yes');
+      await check(phone.locator('#vote-yes')).toBeHidden();
+      await page.locator('#vote-yes').click();
+      await check(phone.locator('#vote-tally')).toContainText('2/3 Yes');
+      const vote = (c,choice) => c.ws.send(JSON.stringify({
+        type:'abandonVote', choice, token:c.state.voting.token, revision:c.state.revision,
+      }));
+      await check.poll(() => west.state.voting?.poll?.yes).toBe(2);
+      vote(west,'no');
+      await check(phone.locator('#vote-tally')).toContainText('1 No');
+      await check(phone.locator('#table')).toBeVisible();
+      await capture(phone, 'vote');
+      await capture(page, 'vote-desktop');
+      vote(clients[3],'yes');
+      await check.poll(() => clients.every(c => c.state.game === null)).toBe(true);
+      await check(phone.locator('#lobby')).toBeVisible();
+      expect(east.state.seats.map(s => s.score)).toEqual([0,0,0,0]);
+      expect(await worker.db.prepare(
+        "SELECT SUM(games_played) AS n FROM mahjong_stats WHERE scope = '' AND profile = ?",
+      ).bind(profile).first('n')).toBe(4);
+
       // Replay the deal with the actual alarm-driven practice opponents.
       await enterHub(page, profile);
       await page.locator('#board').click();

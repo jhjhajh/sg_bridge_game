@@ -124,14 +124,27 @@ test('hub to a four-player game, room code, guest isolation, desktop discard, to
     await expect.poll(() => east.state().game.players[1].discards.length).toBe(1);
     await capture(page, 'mahjong-live-desktop');
     await capture(south.page, 'mahjong-live-touch');
+    // No host shortcut, even if a player is offline. Wait for a normal turn.
+    for (const c of clients.slice(0,4)) {
+      if (c.state().game.phase === 'claim' && c.state().game.actions.length) await c.page.locator('.mj-pass').click();
+    }
+    await expect.poll(() => east.state().game.phase, {timeout:22000}).toBe('turn');
     await clients[3].page.goto(worker.origin + '/');
-    await expect(page.locator('#reset')).toBeVisible();
-    await expect(south.page.locator('#reset')).toBeHidden();
+    await expect.poll(() => east.state().seats[3].connected).toBe(false);
+    await expect(page.locator('#reset')).toBeHidden();
+    await expect(guest.page.locator('#vote-start')).toBeHidden();
     page.once('dialog', dialog => dialog.dismiss());
-    await page.locator('#reset').click();
+    await page.locator('#vote-start').click();
+    await expect(page.locator('#ballot')).toBeHidden();
     await expect(page.locator('#table')).toBeVisible();
     page.once('dialog', dialog => dialog.accept());
-    await page.locator('#reset').click();
+    await page.locator('#vote-start').click();
+    await expect(south.page.locator('#vote-tally')).toContainText('1/3 Yes');
+    await expect(guest.page.locator('#ballot')).toBeHidden();
+    await south.page.locator('#vote-yes').tap();
+    await expect(page.locator('#vote-tally')).toContainText('2/3 Yes');
+    await expect(page.locator('#table')).toBeVisible();
+    await clients[2].page.locator('#vote-yes').click();
     await expect(south.page.locator('#lobby')).toBeVisible();
     expect(east.state().seats).toHaveLength(4);
     expect(east.state().seats.every(s => !s.score)).toBe(true);

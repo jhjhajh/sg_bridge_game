@@ -21,6 +21,7 @@
     <button type="button" id="signin" hidden>Sign in</button>
     <button type="button" id="results" hidden>Score</button>
     <button type="button" id="nudge" hidden>Nudge</button>
+    <button type="button" id="vote-start" hidden>Vote to end</button>
     <button type="button" id="reset" hidden>Abandon game</button>
     <button type="button" id="guide" disabled>Guide</button>
     <a id="exit" href="/mahjong/" hidden>Exit</a>
@@ -79,6 +80,13 @@
         <div id="controls"></div>
       </div>
     </section>
+    <aside id="ballot" hidden aria-label="Vote to end this hand">
+      <div role="status"><strong id="vote-tally"></strong><span id="vote-info"></span></div>
+      <time id="vote-time"></time>
+      <button id="vote-yes" type="button">Yes</button>
+      <button id="vote-no" type="button">No</button>
+      <button id="vote-cancel" type="button">Cancel vote</button>
+    </aside>
     <section id="table" aria-label="Mahjong table" hidden></section>
     <p id="turn-note" role="status" hidden></p>
     <p id="notice" role="alert" hidden></p>
@@ -107,7 +115,7 @@
     <h2>How to play</h2>
     <label><input type="checkbox" id="mj-sound"> Sound effects and turn reminders</label>
     <p>Your turn gets a reminder after 45 seconds. Take your time. Nothing plays automatically.</p>
-    <p id="live-tips">After 60 seconds one seated opponent can nudge you in the room. Exit keeps your seat. Only the host can abandon an unfinished live hand, and only while someone is offline. Completed results stay.</p>
+    <p id="live-tips">After 60 seconds one seated opponent can nudge you in the room. Exit keeps your seat. Vote to end requires three explicit Yes votes out of four seats within one minute. Play continues. Voting waits during claims. Passing returns everyone to the lobby and resets table scores. The unfinished hand is unranked. Completed results stay.</p>
     <p>Build <b>four sets and a pair</b>. East starts. Your draws are automatic. Pick an unwanted tile, then confirm your discard. Watch for a chance to claim another player’s discard.</p>
     <div id="lesson"></div>
     <p>Use <b>Win</b> when your hand is complete and meets the minimum. A <b>kong</b> uses four identical tiles and earns a replacement draw. Bonus tiles are set aside and replaced automatically.</p>

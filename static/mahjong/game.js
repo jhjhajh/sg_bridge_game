@@ -1,3 +1,4 @@
+import { showVote, hideVote } from './vote.js';
 import { followTurn, clearTurn, receiveNudge } from './cues.js';
 import { renderTable, tile, avatar } from './table.js';
 import { bindLesson } from './lesson.js';
@@ -76,8 +77,6 @@ el('reset').onclick = () => {
   if (!state?.game) return;
   if (state.practice) {
     if (confirm('Abandon game? This ends private practice and clears this table’s points. No ranked scores change.')) send('abandon');
-  } else if (confirm('Abandon game? A player is offline. Everyone returns to the lobby and table scores reset. Completed leaderboard results stay.')) {
-    send('lobby');
   }
 };
 el('board').onclick = async () => {
@@ -215,6 +214,7 @@ function results(s) {
 }
 
 function render(s) {
+  showVote(state, s, send, notify);
   followTurn(state, s, send);
   state = s;
   const finished = s.game?.phase === 'finished';
@@ -225,7 +225,7 @@ function render(s) {
   el('status').textContent = s.practice ? 'Practice' : offline && s.game ? offline.name + ' offline' : '';
   el('results').hidden = !finished;
   el('signin').hidden = s.practice || s.signedIn || s.seats.length < 4;
-  el('reset').hidden = !(s.seat >= 0 && s.host === s.seat && s.game && (s.practice || (offline && !finished)));
+  el('reset').hidden = !(s.practice && s.seat === 0 && s.game);
   if (!finished) el('hand-result').close();
   if (!s.game) return lobby(s);
   show('table');
@@ -235,6 +235,7 @@ function render(s) {
 }
 
 function stopTimers() {
+  hideVote();
   clearTurn();
   clearInterval(heartbeat);
   clearTimeout(watchdog);

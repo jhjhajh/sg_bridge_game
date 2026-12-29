@@ -3,6 +3,7 @@ import { normalizePlayerName } from '../player-name';
 import { isChatMember } from '../telegram';
 import type { Env } from '../types';
 import { applyAction, botAction, createGame, DEFAULT_RULES, legalActions, nextDeal, viewFor, type Game, type Rules } from './engine';
+import { castVote, prepareVote, voteView, type Voting } from './vote';
 import { recordResult, type Completion } from './stats';
 
 type Person = { id: string; name: string };
@@ -29,6 +30,8 @@ type State = {
   turnSince?: number;
   turnRevision?: number;
   nudged?: boolean;
+  voting?: Voting;
+  nextProposalAt?: number;
   claimUntil: number | null;
   botAt: number | null;
   expires: number | null;
@@ -47,6 +50,13 @@ function deal(state: State) {
   const { dealer, roundWind } = nextDeal(state.game);
   state.game = createGame(state.rules, dealer, roundWind);
   state.handNumber++;
+}
+
+function returnToLobby(state: State) {
+  state.game = null;
+  state.handNumber = 0;
+  state.claimUntil = null;
+  state.seats.forEach(s => { s.score = 0; });
 }
 
 function botSeat(state: State) {
@@ -98,6 +108,7 @@ export class MahjongRoom extends DurableObject<Env> {
     this.send(ws, {
       type: 'state', roomCode: state.roomCode, groupName: seat >= 0 ? state.groupName : undefined, seat, host, seats,
       revision: state.revision, rules: state.rules, practice: state.practice, signedIn: member(id),
+      voting: voteView(state, seat),
       game: game && { ...game, handNumber: state.handNumber, now: Date.now(), deadline: state.claimUntil,
         turnSince: game.phase === 'turn' ? state.turnSince : undefined,
         nudgeAllowed: game.phase === 'turn' && !state.practice && !state.nudged &&
@@ -118,14 +129,16 @@ export class MahjongRoom extends DurableObject<Env> {
     else state.expires ??= Date.now() + TTL;
     if (state.practice && this.sessions.size && botSeat(state) >= 0) state.botAt ??= Date.now() + BOT_MS;
     else state.botAt = null;
-    const alarms = [state.retryAt, state.botAt, state.claimUntil, state.pending.length ? null : state.expires]
+    const active = !state.practice && !!state.game && state.game.phase !== 'finished';
+    const expired = prepareVote(state, active, Date.now());
+    const alarms = [state.voting?.poll?.expiresAt ?? null, state.retryAt, state.botAt, state.claimUntil, state.pending.length ? null : state.expires]
       .filter((a): a is number => a !== null);
     await this.ctx.storage.transaction(async txn => {
       await txn.put('room', state);
       if (alarms.length) await txn.setAlarm(Math.min(...alarms));
       else await txn.deleteAlarm();
     });
-    if (notify) {
+    if (notify || expired) {
       const live = this.live();
       for (const [ws, person] of this.sessions) this.snapshot(ws, state, person.id, live);
     }
@@ -186,6 +199,19 @@ export class MahjongRoom extends DurableObject<Env> {
     } else {
       if (seat < 0) return 'Take a seat first.';
       if (msg.revision !== state.revision) return 'The table changed. Try again.';
+      if (msg.type === 'abandonVote') {
+        // Do not let a vote overtake an unresolved (possibly winning) claim.
+        if (state.practice || !member(person.id) || seats[seat].bot || seats.length !== 4 ||
+            !game || game.phase !== 'turn' || game.result) return 'Voting is unavailable right now.';
+        const online = seats.filter(s => !s.bot && live.has(s.id)).length;
+        const outcome = castVote(state, seat, online, msg, Date.now());
+        if (outcome === 'denied') return 'That vote is unavailable or already recorded.';
+        if (outcome === 'passed') {
+          returnToLobby(state);
+          state.revision++;
+        }
+        return null;
+      }
       if (msg.type === 'play') {
         if (!game || game.phase === 'finished') return 'No active hand.';
         const wasClaim = game.phase === 'claim';
@@ -201,12 +227,8 @@ export class MahjongRoom extends DurableObject<Env> {
       else if (msg.type === 'start' && (!game || game.phase === 'finished')) {
         if (seats.length !== 4 || seats.some(s => !s.bot && !live.has(s.id))) return 'Wait for all four players.';
         deal(state);
-      } else if (msg.type === 'lobby' && game && !state.practice &&
-        (game.phase === 'finished' || seats.some(s => !live.has(s.id)))) {
-        state.game = null;
-        state.handNumber = 0;
-        state.claimUntil = null;
-        seats.forEach(s => { s.score = 0; });
+      } else if (msg.type === 'lobby' && game?.phase === 'finished' && !state.practice) {
+        returnToLobby(state);
       } else return 'This option is unavailable.';
     }
     state.revision++;
@@ -242,8 +264,8 @@ export class MahjongRoom extends DurableObject<Env> {
       }
       if (msg.type === 'abandon' && state.practice && state.seats[0]?.id === person.id &&
           state.game && msg.revision === state.revision && !state.pending.length) {
-        // Only a private bot room can be discarded. Live rooms use the existing
-        // host/offline 'lobby' transition, preserving seats and queued results.
+        // Only a private bot room can be discarded. Live rooms require a
+        // majority vote for active hands, preserving seats and queued results.
         await this.ctx.storage.transaction(async txn => {
           await txn.deleteAlarm();
           await txn.delete('room');
@@ -255,9 +277,10 @@ export class MahjongRoom extends DurableObject<Env> {
       if (msg.type === 'sync') return this.snapshot(ws, state, person.id);
       const revision = state.revision;
       const error = this.update(state, person, msg);
+      const publish = revision !== state.revision || msg.type === 'abandonVote';
       if (error) this.send(ws, { type: 'error', message: error });
-      else await this.save(state, revision !== state.revision);
-      if (error || revision === state.revision) this.snapshot(ws, state, person.id);
+      else await this.save(state, publish);
+      if (error || !publish) this.snapshot(ws, state, person.id);
     });
   }
 

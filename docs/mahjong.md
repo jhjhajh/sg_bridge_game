@@ -22,8 +22,17 @@ The read-only `GET /api/mahjong/lesson` takes only the selected rules. It constr
 - Sound starts off. Enable **Sound effects and turn reminders** in Guide, or use **Sound** / **Mute** in the lesson. This device remembers the preference when local storage is available. Short Web Audio effects accompany draws, discards, accepted claims, wins and reminders. They need a gesture in the current page. A muted or backgrounded browser may stay silent.
 - On your normal turn a visual reminder appears once after 45 seconds. Practice and live turns remain untimed. The lesson has no timer. Live claims still use the existing 15-second clock.
 - At 60 seconds another seated player can **Nudge** the connected current player once for that turn. The server checks the seat, revision, elapsed time, recipient connection and shared limit. Reconnecting cannot reset that limit. Only the recipient gets the message, and reminder sounds are at least 30 seconds apart. There are no external notifications or permissions.
-- **Exit** disconnects without surrendering your seat. Reopen the room while it is available. **Abandon game** asks first. In the lesson it closes the example. In practice it ends your private room and removes the saved hand. Neither changes ranked scores. In live play only the current host can use it while someone is offline. Everyone returns to the lobby with their seats and zero table totals. The unfinished hand is unranked, with no new penalty. Completed results and pending writes stay intact.
+- **Exit** disconnects without surrendering your seat. Reopen the room while it is available. **Abandon game** asks first. In the lesson it closes the example. In practice it ends your private room and removes the saved hand. Neither changes ranked scores.
 - Turn timestamps and the nudge flag are optional fields in existing room storage. An older active turn starts its reminder clock on the first save after upgrade. No new alarm, binding, schema, third-party service or bot setting is required for these controls.
+
+## Ending a live hand together
+
+Any seated player can choose **Vote to end** on a normal turn. Confirming starts a one-minute ballot and casts the proposer’s Yes. Cancelling the confirmation sends nothing. Everyone keeps playing. The strip above the tiles shows Yes and No totals, the time remaining and your choice. During a timed claim, resolve the claim first. A win or draw immediately closes the ballot and settles normally.
+
+- Three distinct Yes votes out of the four fixed seats return everyone to the lobby and reset table scores. The unfinished hand is unranked. There is no additional penalty. Completed results and pending leaderboard writes stay intact.
+- No host override, spectator votes, automatic votes or vote changes. At least three seated players must be connected to propose or vote Yes. An explicit vote still counts after a disconnect. If fewer than three are reachable the table stays open under its usual inactivity policy.
+- Two No votes, proposer cancellation or expiry close the ballot without ending play. Only one proposal may start per table every two minutes. A new hand has no inherited votes. **Exit** disconnects just you. It never casts a vote.
+- The existing room saves the ballot, expiry, cooldown and a replay-prevention token with its state. Only seated clients receive ballot data, including their own reply and the totals. No extra binding, SQL, DO migration or notification service is needed. Existing rooms initialize the optional fields on their next save. Older clients cannot use the former offline-host shortcut. Refresh to get the vote controls.
 
 ## At the table
 
@@ -31,7 +40,7 @@ The read-only `GET /api/mahjong/lesson` takes only the selected rules. It constr
 - **Play multiplayer** signs you in with the shared Telegram widget if needed. Share the link or four-character code. Three other signed-in friends take seats. The first connected seat hosts and deals once everyone is present. In Telegram, use `/newgame` → Singapore Mahjong, `/newmahjong` or `/newmahjonggame`. These group commands start a Singapore table. Type `/newmahjong hk` for Hong Kong Old Style.
 - A live invite allows spectating. A viewer sees public discards, melds, bonuses, points and concealed counts. Only a winner's rack is revealed at settlement. The latest tab for an authenticated player takes over that seat. Sign back in from an invitation to reclaim your seat.
 - Tap a tile, then **Discard**. Keyboard users can move between tiles with the arrow keys, toggle a selection with Space or Enter and cancel it with Escape. Choose a portrait to enlarge a player's public tiles. **Guide** explains sets and scoring and offers reduced motion, higher contrast and optional tile labels. The reserve is included in the illustrated stacks. Their locations are illustrative. The centre counts playable tiles only.
-- You have 15 seconds to claim in a live game. A missing reply passes. A normal turn waits for its owner. An offline seat stays reserved. If someone cannot return, the current host can abandon the hand and reset table totals, then remove disconnected seats in the lobby. Completed scores remain recorded. A spectator cannot play, deal or end a hand.
+- You have 15 seconds to claim in a live game. A missing reply passes. A normal turn waits for its owner. An offline seat stays reserved. After a successful three-player vote the host may remove disconnected seats in the lobby. Completed scores remain recorded. A spectator cannot play, deal or end a hand.
 
 ## Implementation and operation
 
