@@ -43,7 +43,7 @@ describe('Mahjong routing and identity', () => {
     }));
     const { forwarded } = await create(false);
     expect(await forwarded.json()).toEqual({ roomCode: 'ABCD', creator: { id: 'tg_3', name: 'Verified profile' },
-      practice: false, rules: { minTai: 1, cap: 5 } });
+      practice: false, rules: { profile: 'sg', minTai: 1, cap: 5 } });
     const solo = await create(true);
     const { key } = await solo.result.json();
     expect(key).toMatch(/^[a-f0-9-]{36}$/);
@@ -52,6 +52,21 @@ describe('Mahjong routing and identity', () => {
     const login = await route(ws('', '&key=' + key));
     expect(new URL(login.forwarded.url).searchParams.get('playerId')).toBe(id);
   });
+  it('accepts only supported profiles and validates their limits before creating a room', async () => {
+    const create = (input: object) => route(new Request('https://local/api/mahjong/create', {
+      method: 'POST', body: JSON.stringify({ practice: true, ...input }),
+    }));
+    const { forwarded } = await create({ profile: 'hk' });
+    expect(await forwarded.json()).toMatchObject({ rules: { profile: 'hk', minTai: 3, cap: 13 } });
+    for (const input of [{ profile: 'riichi' }, { profile: null }, { profile: 'hk', cap: 5 },
+      { profile: 'sg', minTai: 3 }, { profile: 'hk', minTai: 1 }, { practice: 'yes' }]) {
+      const { result, getByName } = await create(input);
+      expect(result.status).toBe(400);
+      expect(getByName).not.toHaveBeenCalled();
+    }
+    expect((await route(new Request('https://local/api/mahjong/leaderboard?profile=bad'))).result.status).toBe(400);
+  });
+
   it('never forwards debug paths, bad room codes or plain HTTP as a socket', async () => {
     for (const [path, status] of [['debug/patch', 404], ['ws?room=123', 400], ['ws?room=ABCD', 426]] as const) {
       const { result, getByName } = await route(new Request('https://local/api/mahjong/' + path));

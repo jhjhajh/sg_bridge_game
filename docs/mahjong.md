@@ -1,31 +1,40 @@
-# Singapore Mahjong
+# Mahjong
+
+Choose **Singapore** or **Hong Kong Old Style** on the home screen before creating a table or practising. A live invitation always loads the host's profile. It stays fixed through reconnects and rematches. Play is for points only.
+
+| Profile | Wall | Minimum and cap | End of wall | Discard win |
+| --- | --- | --- | --- | --- |
+| Singapore (default) | 148 tiles, 15 reserved | 1 or 2 tai, cap of 5 or 10 | Last draw, no discard | All three opponents pay, discarder pays double |
+| Hong Kong Old Style | 144 tiles, 14 reserved | 3 faan, cap of 13 | Final discard can win | Discarder alone pays on the half-laak scale |
+
+Hong Kong uses no animals and has its own passing, bonus, dealer rotation and scoring rules. The house guide lists exceptions, including the Singapore Thirteen Wonders payout. There is no Riichi, Taiwanese 16-tile or real-money mode.
 
 Open **Play Mahjong** on the hub, or `/mahjong/`. The [house rules](mahjong-rules.md) cover scoring, passing restrictions, optional settings and differences from other Singapore tables.
 
 ## At the table
 
 - **Practise with bots** starts a private, untimed, unranked session with three computer players. You can refresh in the same tab. A session-storage key is required, and the room code alone cannot open it.
-- **Create a room** signs you in with the shared Telegram widget if needed. Share the link or four-character code. Three other signed-in friends take seats. The first connected seat hosts and deals once everyone is present. In Telegram, use `/newgame` → Singapore Mahjong, `/newmahjong` or `/newmahjonggame`. Group tables start with the default rules.
+- **Create a room** signs you in with the shared Telegram widget if needed. Share the link or four-character code. Three other signed-in friends take seats. The first connected seat hosts and deals once everyone is present. In Telegram, use `/newgame` → Singapore Mahjong, `/newmahjong` or `/newmahjonggame`. These group commands start a Singapore table. Type `/newmahjong hk` for Hong Kong Old Style.
 - A live invite allows spectating. A viewer sees public discards, melds, bonuses, points and concealed counts. Only a winner's rack is revealed at settlement. The latest tab for an authenticated player takes over that seat. Sign back in from an invitation to reclaim your seat.
-- Tap a tile, then **Discard**. Keyboard users can move between tiles with the arrow keys, toggle a selection with Space or Enter and cancel it with Escape. Choose a portrait to enlarge a player's public tiles. **Guide** explains sets and tai and offers reduced motion, higher contrast and optional tile labels. The reserve is included in the illustrated stacks. Their locations are illustrative. The centre counts playable tiles only.
+- Tap a tile, then **Discard**. Keyboard users can move between tiles with the arrow keys, toggle a selection with Space or Enter and cancel it with Escape. Choose a portrait to enlarge a player's public tiles. **Guide** explains sets and scoring and offers reduced motion, higher contrast and optional tile labels. The reserve is included in the illustrated stacks. Their locations are illustrative. The centre counts playable tiles only.
 - You have 15 seconds to claim in a live game. A missing reply passes. A normal turn waits for its owner. An offline seat stays reserved. If someone cannot return, the current host can abandon the hand and reset table totals, then remove disconnected seats in the lobby. Completed scores remain recorded. A spectator cannot play, deal or end a hand.
 
 ## Implementation and operation
 
-`/api/mahjong/create` accepts JSON with optional `practice`, `minTai` and `cap`. It uses a bearer token for live tables. Only the bot command path can bind a Telegram group. `/api/mahjong/ws` derives the identity from the verified JWT or a private solo capability. Other connections are anonymous spectators. No client supplies the player ID or name. Treat socket URLs, browser traces and practice keys as credentials.
+`/api/mahjong/create` accepts JSON with optional `profile` (`sg` by default or `hk`), `practice`, `minTai` and `cap`. Hong Kong fixes the numeric fields at 3 and 13. Other combinations are rejected. The same wire field `tai` carries faan for Hong Kong. Creation uses a bearer token for live tables. Only the bot command path can bind a Telegram group. `/api/mahjong/ws` derives the identity from the verified JWT or a private solo capability. Other connections are anonymous spectators. No client supplies the player ID or name. Treat socket URLs, browser traces and practice keys as credentials.
 
 `MahjongRoom` stores the shuffled wall, hands, replies, scores and timers. It sends a separate projection to each socket. The bot uses that same projection. Submissions carry a public revision. Concurrent claimants can reply against one revision until the window closes. Each seat's first valid response locks. The room serializes mutations and commits storage plus the next alarm before broadcasting. The same alarm handles practice opponents, live deadlines, pending result retries and 30-minute empty-room cleanup. There is no production test or debug endpoint.
 
-Only completed four-human hands contribute to net points, including zero-point draws. The board combines all supported settings. `/api/mahjong/leaderboard` reports a global top five and the caller outside it. For bot-created rooms, `/leaderboard` also counts players whose group membership Telegram verifies at settlement. An unavailable membership check excludes that player from group credit. Global credit is independent. A unique hand key guards the D1 batch against duplicates. Missing tables leave boards empty and queue result retries every minute, including after another deal. Rooms with pending results are retained.
+Only completed four-human hands contribute to net points, including zero-point draws. Singapore and Hong Kong points are ranked separately. The Singapore board combines its minimum and cap options. `/api/mahjong/leaderboard?profile=sg` and `/api/mahjong/leaderboard?profile=hk` each report a global top five and the caller outside it. Omitting the profile selects Singapore. For bot-created rooms, `/leaderboard` also counts players whose group membership Telegram verifies at settlement. An unavailable membership check excludes that player from group credit. Global credit is independent. A unique hand key guards the D1 batch against duplicates. Missing tables leave boards empty and queue result retries every minute, including after another deal. Rooms with pending results are retained.
 
 ## Local verification
 
-Use the [development setup](development.md) and the matching Chromium build for the locked Playwright version. Tests use temporary local databases and dev identities. The live Mahjong tests bind port 4276 and save screenshots under the Playwright output directory. The test-only room subclass lives in the Vitest bundle.
+Use the [development setup](development.md) and the matching Chromium build for the locked Playwright version. Tests use temporary local databases and dev identities. The live Mahjong tests use ports 4276 and 4294 and save screenshots under the Playwright output directory. The first suite uses normal shuffles. For reproducible claims and scoring in both profiles, the second suite supplies known shuffle values only in the local test bundle, driving two real Chromium pages and two authenticated socket clients through legal moves. No test control or fixed shuffle is exposed by the production Worker. A separate Vitest-only room subclass provides explicit race and retry fixtures.
 
 ```sh
 npm ci --include=dev
-npx vitest run tests/mahjong-engine.test.ts tests/mahjong-room.test.ts tests/mahjong-stats.test.ts --maxWorkers=1
-npx playwright test tests/ui/mahjong-live.pw.js tests/ui/telegram-live.pw.js
+npx vitest run tests/mahjong-engine.test.ts tests/mahjong-hk.test.ts tests/mahjong-room.test.ts tests/mahjong-stats.test.ts tests/mahjong-auth.test.ts --maxWorkers=1
+npx playwright test tests/ui/mahjong-live.pw.js tests/ui/mahjong-profiles.pw.js tests/ui/telegram-live.pw.js
 npm run test:pr
 ```
 

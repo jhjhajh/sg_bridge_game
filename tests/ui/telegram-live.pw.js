@@ -134,6 +134,7 @@ test('/newgame offers games first, then each choice creates the selected group r
       } else if (game === 'mahjong') {
         expect(state).toMatchObject({ type: 'state', roomCode: room, seat: -1, seats: [], host: -1 });
         expect(state.groupName).toBeUndefined();
+        expect(state.rules).toEqual({ profile: 'sg', minTai: 1, cap: 5 });
       } else if (game === 'sixnimmt') {
         expect(state).toMatchObject({type:'state',roomCode:room,hostId:null,seats:[],you:'guest_observer'});
       } else expect(state.groupName).toBe('Card <Club>');
@@ -141,6 +142,8 @@ test('/newgame offers games first, then each choice creates the selected group r
       socket.close(1000);
     }
   }
+  await command('/newmahjong hk');
+  expect(messages().at(-1)).toMatch(/Hong Kong Old Style Mahjong.*\nJoin → .*\/mahjong\/#[A-Z0-9]{4}/);
   await command('/newbridge');
   expect(messages().at(-1)).toMatch(/\/bridge\/#[A-Z0-9]{4}/);
 });

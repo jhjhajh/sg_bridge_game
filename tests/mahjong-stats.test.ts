@@ -58,6 +58,18 @@ describe('Mahjong hand results (local D1)', { timeout: 30000 }, () => {
     expect(await db.prepare('SELECT COUNT(*) AS n FROM mahjong_games').first('n')).toBe(3);
   });
 
+  it('keeps Hong Kong and Singapore points separate globally and within a group', async () => {
+    await recordResult(db, win('sg-1'));
+    await recordResult(db, { ...win('hk-1'), profile: 'hk', winner: 2, deltas: [-16, 0, 16, 0] });
+    for (const scope of [undefined, '-100']) {
+      const sg = await leaderboard(db, undefined, 5, scope);
+      const hk = await leaderboard(db, undefined, 5, scope, 'hk');
+      expect(sg.top[0]).toMatchObject({ displayName: 'Ann', gamesPlayed: 1, points: 8 });
+      expect(hk.top[0]).toMatchObject({ displayName: 'Sam', gamesPlayed: 1, points: 16 });
+      expect(hk.top).toHaveLength(scope ? 2 : 4);
+    }
+  });
+
   it('distinguishes equal names at a tied cutoff and uses current profiles without returning IDs', async () => {
     await recordResult(db, win('same'));
     expect((await leaderboard(db, 2, 2)).me).toBeNull();

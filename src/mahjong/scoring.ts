@@ -1,4 +1,5 @@
 import type { Game, Result } from './engine';
+import { hongKongScore } from './hong-kong';
 
 export const RESERVE = 15;
 const wonders = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
@@ -74,6 +75,7 @@ export function scoreHand(game: Game, seat: number): Result | null {
     && hand.every(t => wonders.includes(t));
   const candidates = isWonders ? [null] : shapes(hand);
   if (!candidates.length) return null;
+  if (game.rules.profile === 'hk') return hongKongScore(game, seat, tile, all, candidates);
 
   const suits = new Set(all.filter(t => t < 27).map(t => Math.floor(t / 9)));
   const honours = all.some(t => t >= 27);

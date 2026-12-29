@@ -66,7 +66,15 @@ window.FunLeaderboard = (() => {
     mounts.set(el, revision);
     // Omok is an independent addition: a stalled request must not delay the
     // existing boards or callers waiting for their first render.
+    // Payout scales differ. Never add a Hong Kong score to the Singapore standings.
     const pendingMahjong = fetchBoard('mahjong');
+    let profile = 'sg';
+    let hkBoard;
+    function loadHK() {
+      if (hkBoard !== undefined) return;
+      hkBoard = { loading: true };
+      void fetchBoard('mahjong', '?profile=hk').then(data => { hkBoard = data; refresh(); });
+    }
     const pendingOmok = fetchBoard('omok');
     const boards = {
       bridge: bridgeData !== undefined ? bridgeData : await fetchBoard('bridge'),
@@ -81,32 +89,49 @@ window.FunLeaderboard = (() => {
       const focused = el.contains(document.activeElement) ? document.activeElement : null;
       const focusGame = focused?.dataset.game;
       const focusSeason = focused?.dataset.season;
+      const focusProfile = focused?.dataset.mahjongProfile;
       const tabs = Object.entries(GAMES).map(([key, g]) =>
         `<button type="button" class="lb-tab${key === current ? ' active' : ''}" data-game="${key}" aria-pressed="${key === current}">${g.label}</button>`).join('');
-      const seasons = current === 'bridge' ? seasonSwitch(boards.bridge) : '';
+      const seasons = current === 'bridge' ? seasonSwitch(boards.bridge)
+        : current === 'mahjong' ? `<div class="lb-seasons" role="group" aria-label="Mahjong rules">
+          ${['sg', 'hk'].map(key => `<button type="button" class="lb-season${profile === key ? ' active' : ''}" aria-pressed="${profile === key}" data-mahjong-profile="${key}">${key === 'sg' ? 'Singapore' : 'Hong Kong'}</button>`).join('')}
+        </div>` : '';
+      const displayed = current === 'mahjong' && profile === 'hk' ? hkBoard : boards[current];
       const foot = current === 'mahjong'
         ? '<div class="lb-footer">Net points · Four-player hands only</div>'
         : current === 'bridge' ? (footer ? `<div class="lb-footer">${footer}</div>` : '') : current === 'taidi' ? TAIDI_FOOTER : current === 'connect4' ? CONNECT4_FOOTER : current === 'omok' ? OMOK_FOOTER : REGICIDE_FOOTER;
-      el.innerHTML = `<div class="lb-card"><div class="lb-header">🏆 Leaderboard</div><div class="lb-tabs" role="group" aria-label="Leaderboard game">${tabs}</div>${seasons}${rows(current, boards[current])}${foot}</div>`;
+      el.innerHTML = `<div class="lb-card"><div class="lb-header">🏆 Leaderboard</div><div class="lb-tabs" role="group" aria-label="Leaderboard game">${tabs}</div>${seasons}${rows(current, displayed)}${foot}</div>`;
       for (const b of el.querySelectorAll('.lb-tab')) b.addEventListener('click', () => { current = b.dataset.game; draw(); });
-      for (const b of el.querySelectorAll('.lb-season')) {
+      for (const b of el.querySelectorAll('[data-mahjong-profile]')) {
+        b.addEventListener('click', () => {
+          profile = b.dataset.mahjongProfile;
+          if (profile === 'hk') loadHK();
+          draw();
+        });
+      }
+      for (const b of el.querySelectorAll('.lb-season[data-season]')) {
         b.addEventListener('click', async () => {
           const data = await fetchBoard('bridge', `?season=${encodeURIComponent(b.dataset.season)}`);
           if (data) { boards.bridge = data; refresh(); }
         });
       }
       if (focusGame) el.querySelector(`[data-game="${focusGame}"]`)?.focus({ preventScroll: true });
+      else if (focusProfile) el.querySelector(`[data-mahjong-profile="${focusProfile}"]`)?.focus({ preventScroll: true });
       else if (focusSeason) el.querySelector(`[data-season="${focusSeason}"]`)?.focus({ preventScroll: true });
     };
     const refresh = () => {
       if (mounts.get(el) !== revision) return;
       // Keep season history reachable even when every current board is empty.
       const hasSeasons = boards.bridge?.seasons?.length > 1;
-      if (!hasSeasons && !Object.values(boards).some((b) => b?.top?.length)) { el.innerHTML = ''; return; }
+      if (!hasSeasons && !hkBoard?.top?.length && !Object.values(boards).some((b) => b?.top?.length)) { el.innerHTML = ''; return; }
       draw();
     };
     refresh();
-    void pendingMahjong.then((data) => { boards.mahjong = data; refresh(); });
+    void pendingMahjong.then((data) => {
+      boards.mahjong = data;
+      if (!data?.top?.length && (boards.bridge?.seasons?.length ?? 0) < 2 && !Object.values(boards).some(b => b?.top?.length)) loadHK();
+      refresh();
+    });
     void pendingOmok.then((data) => { boards.omok = data; refresh(); });
   }
 

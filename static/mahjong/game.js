@@ -1,11 +1,17 @@
 import { renderTable, tile, avatar } from './table.js';
+import { profileFor } from './profiles.js';
 
 const el = id => document.getElementById(id);
 const esc = text => String(text).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const wind = ['East', 'South', 'West', 'North'];
 const signed = n => n > 0 ? '+' + n : String(n);
-const limits = rules => `${rules.minTai} tai minimum · ${rules.cap} tai cap`;
-const options = () => ({ minTai: Number(el('min-tai').value), cap: Number(el('cap').value) });
+const limits = rules => {
+  const { unit } = profileFor(rules);
+  return `${rules.minTai} ${unit} minimum · ${rules.cap} ${unit} cap`;
+};
+const options = () => el('profile-select').value === 'hk'
+  ? { profile: 'hk', minTai: 3, cap: 13 }
+  : { profile: 'sg', minTai: Number(el('min-tai').value), cap: Number(el('cap').value) };
 const room = location.hash.slice(1).toUpperCase();
 const valid = /^[A-Z2-9]{4}$/;
 let socket, state, profile, noticeTimer, reconnect, pendingLogin, showingResult;
@@ -42,23 +48,43 @@ el('lesson').innerHTML = [
 ].map(([name, desc, tiles]) => `<div><div>${tiles.map(tile).join('')}</div><b>${name}</b>${desc}</div>`).join('');
 el('guide').disabled = false;
 el('guide').onclick = el('how').onclick = () => {
-  el('tai').textContent = limits(state?.rules ?? options()) + '.';
+  const rules = state?.rules ?? options();
+  const house = profileFor(rules);
+  el('guide-profile').textContent = house.name;
+  el('last-turn').textContent = house.lastTurn;
+  el('count-title').textContent = 'Counting ' + house.unit + ' and points';
+  el('tai').textContent = limits(rules) + '.';
+  el('score-guide').replaceChildren(...house.scoring.map(text => {
+    const p = document.createElement('p');
+    p.textContent = text;
+    return p;
+  }));
   el('help').showModal();
 };
-el('min-tai').onchange = el('cap').onchange = () => {
-  el('settings-summary').textContent = limits(options());
-};
+function updateSettings() {
+  const rules = options();
+  el('sg-limits').hidden = rules.profile !== 'sg';
+  el('settings-summary').textContent = limits(rules);
+  el('rule-note').textContent = profileFor(rules).note;
+}
+el('profile-select').onchange = el('min-tai').onchange = el('cap').onchange = updateSettings;
+updateSettings();
 el('board').onclick = async () => {
+  const rules = options();
+  el('leader-profile').textContent = profileFor(rules).name;
   el('leaders').showModal();
   el('rankings').textContent = 'Loading…';
   try {
-    const res = await fetch('/api/mahjong/leaderboard', { headers: headers() });
+    const res = await fetch('/api/mahjong/leaderboard?profile=' + rules.profile, { headers: headers() });
     if (!res.ok) throw Error();
     const { top, me } = await res.json();
+    if (options().profile !== rules.profile) return;
     el('rankings').innerHTML = [...top, ...(me ? [{ ...me, displayName: 'You' }] : [])].map(e =>
       `<div class="rank"><b>#${e.rank}</b><span>${esc(e.displayName)}<small>${e.wins} won · ${e.draws} drawn · ${e.gamesPlayed} played</small></span><strong>${signed(e.points)}</strong></div>`
     ).join('') || 'No completed live hands yet.';
-  } catch { el('rankings').textContent = 'Leaderboard unavailable. Try again later.'; }
+  } catch {
+    if (options().profile === rules.profile) el('rankings').textContent = 'Leaderboard unavailable. Try again later.';
+  }
 };
 
 function headers() {
@@ -126,7 +152,7 @@ function lobby(s) {
   el('group').textContent = s.groupName || 'Room code';
   el('room').textContent = room;
   el('occupied').textContent = `${s.seats.length} of 4 seated`;
-  el('rules').textContent = limits(s.rules);
+  el('rules').textContent = profileFor(s.rules).name + ' · ' + limits(s.rules);
   const host = s.host >= 0 && s.host === s.seat;
   el('seats').innerHTML = wind.map((w, i) => {
     const player = s.seats[i];
@@ -161,15 +187,16 @@ function lobby(s) {
 function results(s) {
   const g = s.game;
   const { winner, from, items, deltas, tai } = g.result;
+  const house = profileFor(g.rules);
   const draw = winner === null;
   const title = draw ? 'Wall exhausted' : esc(s.seats[winner].name) + ' wins';
   const summary = draw ? 'A draw · No points exchanged'
-    : (from === null ? 'Self-draw' : 'Discard by ' + esc(s.seats[from].name)) + ' · ' + tai + ' tai';
+    : (from === null ? 'Self-draw' : 'Discard by ' + esc(s.seats[from].name)) + ' · ' + tai + ' ' + house.unit;
   const rack = draw ? [] : [...g.players[winner].melds.flatMap(m => m.tiles), ...g.players[winner].hand];
-  el('scores').innerHTML = `<p class="eyebrow">Hand ${g.handNumber}</p><h2>${title}</h2><p>${summary}</p>
+  el('scores').innerHTML = `<p class="eyebrow">${house.name} · Hand ${g.handNumber}</p><h2>${title}</h2><p>${summary}</p>
     <div class="winning">${rack.map(tile).join('')}</div>
-    <p>${items.map(it => esc(it.name) + ' +' + it.tai).join(' · ')}${items.reduce((n, it) => n + it.tai, 0) > tai ? ' · Capped' : ''}</p>
-    <div class="rank"><span>Player</span><small>Hand</small><small>Table</small></div>
+    <p>${items.map(it => esc(it.name) + ' +' + it.tai + ' ' + house.unit).join(' · ')}${items.reduce((n, it) => n + it.tai, 0) > tai ? ' · Capped' : ''}</p>
+    <div class="rank"><span>Points</span><small>Hand</small><small>Table</small></div>
     ${s.seats.map((p, i) => `<div class="rank"><span>${esc(p.name)}</span><b>${signed(deltas[i])}</b><strong>${signed(p.score)}</strong></div>`).join('')}
     ${s.seat >= 0 && s.seat === s.host ? `<button id="next" class="cta" ${s.seats.some(p => !p.connected) ? 'disabled' : ''}>Next hand</button>
     ${s.practice ? '' : '<button class="link" id="return">Back to lobby</button>'}` : '<p>Waiting for the host…</p>'}`;

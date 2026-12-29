@@ -171,6 +171,7 @@ export async function answerGameSelection(token: string, queryId: string, accept
  */
 export interface TelegramCommand {
   command: CommandName;
+  mahjongProfile?: 'hk';
   chatId: string;
   fromUserId: number;
 }
@@ -239,8 +240,10 @@ export function parseUpdate(body: unknown): TelegramCommand | null {
     const from = msg.from;
     if (!from || !isUserId(from.id)) return null;
 
+    const mahjongHK = command === 'newmahjong' && /^\S+\s+hk$/i.test(text);
     return {
       command,
+      ...(mahjongHK ? { mahjongProfile: 'hk' as const } : {}),
       chatId: String(chat.id),
       fromUserId: from.id,
     };

@@ -37,6 +37,7 @@ body :focus-visible { outline:3px solid var(--honey); outline-offset:3px }
 .showpiece { text-align:center; position:relative; isolation:isolate }
 .showpiece h1 { font:normal clamp(64px,8.6vw,108px)/1 Georgia,serif; letter-spacing:-.06em; margin:4px 0 16px; text-shadow:0 8px 26px #08201d }
 .eyebrow { font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.33em; color:var(--honey); line-height:1.6 }
+#home .eyebrow { letter-spacing:.18em }
 .sub { font:italic 23px Georgia,serif; color:var(--pale) }
 #hero {
   --tile:clamp(66px,9vw,106px); height:calc(2.25 * var(--tile));
@@ -75,6 +76,9 @@ summary span { font-size:12px; color:var(--pale); font-weight:400; margin-left:4
 .selects label { flex:1 }
 .panel input,.panel select,#login input { min-width:0; background:#051f20; cursor:text; margin:0; color:#fff }
 .panel select { cursor:pointer; margin:8px 0 0 }
+.panel .profile-label { padding:0; font-weight:650 }
+.panel #profile-select { border-color:#f5c76c80; margin-bottom:12px }
+#rule-note { margin-bottom:0 }
 #join { border-block-start:var(--edge); padding:8px 0 16px }
 #code { text-align:center; text-transform:uppercase; letter-spacing:.2em }
 #join button { flex:none; width:45% }
@@ -93,6 +97,7 @@ summary span { font-size:12px; color:var(--pale); font-weight:400; margin-left:4
 body>dialog { position:fixed; margin:auto; width:min(520px,95vw); max-height:90dvh; overflow-y:auto; padding:30px; background:#0c3531 }
 body>dialog::backdrop { background:#001312c4 }
 body>dialog h2 { padding-right:29px }
+#scores .eyebrow, #leader-profile, #guide-profile { padding-right:30px; letter-spacing:.18em }
 body>dialog .close { position:absolute; top:8px; right:12px; width:44px; height:44px; color:var(--pale); background:none; border:0; font-size:28px; cursor:pointer }
 body>dialog input[type=checkbox] { vertical-align:middle; width:22px; height:22px; margin-right:8px; accent-color:var(--mint) }
 body>dialog p b { color:#fff3d8 }

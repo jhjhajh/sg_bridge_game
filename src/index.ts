@@ -218,9 +218,13 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
     }
     case 'newmahjong': {
       await upsertGroup(env.DB, cmd.chatId, groupName);
-      const code = await createMahjongRoom(env, generateRoomCode, { groupId: cmd.chatId, groupName });
+      const hk = cmd.mahjongProfile === 'hk';
+      const code = await createMahjongRoom(env, generateRoomCode, {
+        groupId: cmd.chatId, groupName,
+        rules: hk ? { profile: 'hk', minTai: 3, cap: 13 } : { profile: 'sg', minTai: 1, cap: 5 },
+      });
       await sendMessage(token, cmd.chatId, code
-        ? `🀄 ${who} started Singapore Mahjong (4 players)!\nJoin → ${origin}/mahjong/#${code}`
+        ? `🀄 ${who} started ${hk ? 'Hong Kong Old Style' : 'Singapore'} Mahjong (4 players)!\nJoin → ${origin}/mahjong/#${code}`
         : 'Could not start Singapore Mahjong. Please try again.');
       return;
     }
@@ -248,15 +252,16 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
     case 'leaderboard': {
       const bridgeSeason = seasonAt(bridgeNow(env));
       // A missing/broken Regicide, Tai Di or Connect 4 table must never take the Bridge board down with it.
-      const [bridge, regicide, taidi, connect4, mahjong, omok] = await Promise.all([
+      const [bridge, regicide, taidi, connect4, mahjong, mahjongHK, omok] = await Promise.all([
         getSeasonGroupLeaderboard(env.DB, bridgeSeason, cmd.chatId),
         getRegicideGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Regicide group board unavailable', err); return []; }),
         getTaiDiGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Tai Di group board unavailable', err); return []; }),
         getConnect4GroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Connect 4 group board unavailable', err); return []; }),
         mahjongBoard(env.DB, undefined, 5, cmd.chatId).then(board => board.top).catch(() => []),
+        mahjongBoard(env.DB, undefined, 5, cmd.chatId, 'hk').then(board => board.top).catch(() => []),
         getOmokGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Omok group board unavailable', err); return []; }),
       ]);
-      if (bridge.top.length === 0 && regicide.length === 0 && taidi.length === 0 && connect4.length === 0 && omok.length === 0 && mahjong.length === 0) {
+      if (bridge.top.length === 0 && regicide.length === 0 && taidi.length === 0 && connect4.length === 0 && omok.length === 0 && mahjong.length === 0 && mahjongHK.length === 0) {
         await sendMessage(token, cmd.chatId, '🏆 No games played in this group yet! Try /newbridge, /newregicide, /newtaidi, /newconnect4, /newomok or /newmahjong.');
         return;
       }
@@ -276,12 +281,12 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
       const omokRows = omok.length
         ? omok.map((e, i) => `${rank(i)} ${escapeHtml(e.displayName)} — ${e.rating} (${e.wins}W / ${e.draws}D / ${e.gamesPlayed}G)`).join('\n')
         : '<i>No games yet — /newomok</i>';
-      const mahjongRows = mahjong.length
-        ? mahjong.map(e => `${rank(e.rank - 1)} ${escapeHtml(e.displayName)} — ${e.points} pts (${e.wins}W / ${e.gamesPlayed}G)`).join('\n')
-        : '<i>No games yet — /newmahjong</i>';
+      const mahjongRows = (rows: typeof mahjong, suffix = '') => rows.length
+        ? rows.map(e => `${rank(e.rank - 1)} ${escapeHtml(e.displayName)} — ${e.points} pts (${e.wins}W / ${e.gamesPlayed}G)`).join('\n')
+        : `<i>No games yet — /newmahjong${suffix}</i>`;
       // Name the season only once there is more than one.
       const bridgeTitle = startedSeasons(bridgeNow(env)).length > 1 ? `Bridge · ${bridgeSeason.name}` : 'Bridge';
-      await sendMessage(token, cmd.chatId, `🏆 <b>Group Leaderboard</b>\n\n🃏 <b>${bridgeTitle}</b>\n${bridgeRows}\n\n♛ <b>Regicide</b>\n${regicideRows}\n\n🎴 <b>Tai Di</b>\n${taidiRows}\n\n🔴 <b>Connect 4</b>\n${connect4Rows}\n\n⚫ <b>Omok</b>\n${omokRows}\n\n🀄 <b>Singapore Mahjong</b>\n${mahjongRows}`);
+      await sendMessage(token, cmd.chatId, `🏆 <b>Group Leaderboard</b>\n\n🃏 <b>${bridgeTitle}</b>\n${bridgeRows}\n\n♛ <b>Regicide</b>\n${regicideRows}\n\n🎴 <b>Tai Di</b>\n${taidiRows}\n\n🔴 <b>Connect 4</b>\n${connect4Rows}\n\n⚫ <b>Omok</b>\n${omokRows}\n\n🀄 <b>Singapore Mahjong</b>\n${mahjongRows(mahjong)}\n\n🀄 <b>Hong Kong Old Style</b>\n${mahjongRows(mahjongHK, ' hk')}`);
       return;
     }
     case 'help':

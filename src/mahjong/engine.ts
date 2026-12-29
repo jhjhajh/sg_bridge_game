@@ -1,10 +1,31 @@
 // The room owns Game. Clients (including practice bots) receive only a View.
 import { secureRandom } from '../random';
 import { RESERVE, scoreHand } from './scoring';
+import { HK_RESERVE } from './hong-kong';
 export { scoreHand } from './scoring';
 
-export interface Rules { minTai: 1 | 2; cap: 5 | 10 }
+export type Rules = { profile?: 'sg'; minTai: 1 | 2; cap: 5 | 10 }
+  | { profile: 'hk'; minTai: 3; cap: 13 };
 export const DEFAULT_RULES: Rules = { minTai: 1, cap: 5 };
+
+export function isRules(input: unknown): input is Rules {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return false;
+  const { profile, minTai, cap } = input as Record<string, unknown>;
+  if (profile === 'hk') return minTai === 3 && cap === 13;
+  return (profile === undefined || profile === 'sg')
+    && (minTai === 1 || minTai === 2) && (cap === 5 || cap === 10);
+}
+
+export function nextDeal(game: Game | null): { dealer: number; roundWind: number } {
+  if (!game) return { dealer: 0, roundWind: 0 };
+  const { dealer, roundWind, rules, result } = game;
+  if (!result || result.winner === dealer || (result.winner === null && rules.profile !== 'hk')) {
+    return { dealer, roundWind };
+  }
+  return { dealer: (dealer + 1) % 4, roundWind: (roundWind + (dealer === 3 ? 1 : 0)) % 4 };
+}
+
+const reserve = (game: Game) => game.rules.profile === 'hk' ? HK_RESERVE : RESERVE;
 
 export type Action = { type: 'discard'; tile: number } | { type: 'kong'; tile: number }
   | { type: 'chi'; start: number }
@@ -43,6 +64,7 @@ export interface Game extends Board {
   wall: number[];
   drawn: number | null;
   replacement: boolean;
+  kongDraw?: boolean;
   responses: (Action | null)[];
 }
 
@@ -63,8 +85,8 @@ const remove = (hand: number[], tile: number) => hand.splice(hand.indexOf(tile),
 
 // 0..26 characters, bamboo, circles; 27..33 E S W N red green white;
 // 34..45 flowers, seasons, cat/mouse, rooster/centipede.
-export function createWall(rng = secureRandom): number[] {
-  const wall = Array.from({ length: 148 }, (_, i) => i < 136 ? Math.floor(i / 4) : i - 102);
+export function createWall(rng = secureRandom, profile: 'sg' | 'hk' = 'sg'): number[] {
+  const wall = Array.from({ length: profile === 'hk' ? 144 : 148 }, (_, i) => i < 136 ? Math.floor(i / 4) : i - 102);
   for (let i = wall.length - 1; i > 0; --i) {
     const j = Math.floor(rng() * (i + 1));
     [wall[i], wall[j]] = [wall[j], wall[i]];
@@ -73,13 +95,14 @@ export function createWall(rng = secureRandom): number[] {
 }
 
 export function createGame(rules: Rules = DEFAULT_RULES, dealer = 0, roundWind = 0, rng = secureRandom): Game {
-  if (!seats.includes(dealer) || !seats.includes(roundWind)
-      || ![1, 2].includes(rules.minTai) || ![5, 10].includes(rules.cap)) {
+  if (!seats.includes(dealer) || !seats.includes(roundWind) || !isRules(rules)) {
     throw new RangeError('Invalid Mahjong settings');
   }
   const game: Game = {
-    rules: { minTai: rules.minTai, cap: rules.cap }, dealer, roundWind, turn: dealer,
-    phase: 'turn', wall: createWall(rng), drawn: null, replacement: false,
+    rules: rules.profile === 'hk' ? { profile: 'hk', minTai: 3, cap: 13 }
+      : { ...(rules.profile ? { profile: rules.profile } : {}), minTai: rules.minTai, cap: rules.cap },
+    dealer, roundWind, turn: dealer,
+    phase: 'turn', wall: createWall(rng, rules.profile), drawn: null, replacement: false,
     players: seats.map(() => ({
       hand: [], bonus: [], discards: [], melds: [], lastThrown: null, passed: [],
     })),
@@ -91,10 +114,10 @@ export function createGame(rules: Rules = DEFAULT_RULES, dealer = 0, roundWind =
 }
 
 // Ordinary draws come from the front. Replacement chains always use the back.
-// Neither may consume the final 15 tiles.
+// Each supplement moves the live/dead boundary forward by one tile.
 function take(g: Game, seat: number, replace: boolean): number | null {
   const player = g.players[seat];
-  while (g.wall.length > RESERVE) {
+  while (g.wall.length > reserve(g)) {
     const tile = replace ? g.wall.pop()! : g.wall.shift()!;
     if (tile < 34) {
       player.hand.push(tile);
@@ -113,8 +136,11 @@ function draw(g: Game, seat: number, replace: boolean) {
   g.phase = 'turn';
   g.players[seat].lastThrown = null;
   g.players[seat].passed = [];
+  g.kongDraw = replace;
   g.drawn = take(g, seat, replace);
-  if (g.drawn === null || (g.wall.length === RESERVE && !scoreHand(g, seat))) {
+  // Singapore stops at the last draw. Hong Kong allows a final discard,
+  // which can only be claimed for a win. A stranded bonus ends either hand.
+  if (g.drawn === null || (g.rules.profile !== 'hk' && g.wall.length === RESERVE && !scoreHand(g, seat))) {
     g.phase = 'finished';
     g.result = { winner: null, from: null, tile: null, tai: 0, items: [], deltas: [0, 0, 0, 0] };
   }
@@ -124,13 +150,15 @@ export function legalActions(g: Game, seat: number): Action[] {
   if (g.phase === 'finished' || !seats.includes(seat)) return [];
   const p = g.players[seat];
   const options: Action[] = [];
+  const hk = g.rules.profile === 'hk';
+  const final = g.wall.length <= reserve(g);
   if (g.phase === 'turn') {
     if (seat !== g.turn) return [];
     if (scoreHand(g, seat)) options.push({ type: 'win' });
-    if (g.wall.length <= RESERVE) return options;
+    if (final && !hk) return options;
     for (const tile of new Set(p.hand)) {
       options.push({ type: 'discard', tile });
-      if (g.drawn !== null && (copies(p.hand, tile) === 4
+      if (!final && g.drawn !== null && (copies(p.hand, tile) === 4
           || p.melds.some(m => m.type === 'pong' && m.tiles[0] === tile))) {
         options.push({ type: 'kong', tile });
       }
@@ -140,15 +168,15 @@ export function legalActions(g: Game, seat: number): Action[] {
 
   if (seat === g.turn || g.responses[seat] || !g.lastDiscard) return [];
   const { tile, robKong } = g.lastDiscard;
-  if (tile === p.lastThrown) return [];
-  if (!p.passed.includes(tile)) {
+  if (!hk && tile === p.lastThrown) return [];
+  if (hk || !p.passed.includes(tile)) {
     if (scoreHand(g, seat)) options.push({ type: 'win' });
-    if (!robKong && copies(p.hand, tile) >= 2) {
+    if (!final && !robKong && copies(p.hand, tile) >= 2) {
       if (copies(p.hand, tile) === 3) options.push({ type: 'kong', tile });
       options.push({ type: 'pong' });
     }
   }
-  if (!robKong && tile < 27 && seat === (g.turn + 1) % 4) {
+  if (!final && !robKong && tile < 27 && seat === (g.turn + 1) % 4) {
     for (let start = tile - 2; start <= tile; ++start) {
       if (start >= 0 && start % 9 < 7 && sequence(start).every(t => t === tile || p.hand.includes(t))) {
         options.push({ type: 'chi', start });
@@ -193,7 +221,7 @@ function resolve(g: Game) {
   g.responses = seats.map(() => null);
   if (best.type === 'win') return win(g, caller);
   for (const [i, p] of g.players.entries()) {
-    if (i !== source && !p.passed.includes(tile)) p.passed.push(tile);
+    if (g.rules.profile !== 'hk' && i !== source && !p.passed.includes(tile)) p.passed.push(tile);
   }
   if (robKong) {
     const meld = g.players[source].melds.find(m => m.type === 'pong' && m.tiles[0] === tile)!;
@@ -265,7 +293,7 @@ export function viewFor(g: Game, seat: number): View {
   return {
     seat: own ? seat : -1, phase: g.phase, turn: g.turn, dealer: g.dealer, roundWind: g.roundWind,
     rules: { ...g.rules }, lastDiscard: g.lastDiscard && { ...g.lastDiscard },
-    wallCount: g.wall.length - RESERVE, result: g.result && structuredClone(g.result),
+    wallCount: g.wall.length - reserve(g), result: g.result && structuredClone(g.result),
     hand: own ? [...g.players[seat].hand] : [],
     drawn: own && g.turn === seat ? g.drawn : null,
     actions: legalActions(g, seat),
@@ -296,13 +324,14 @@ export function botAction(view: View): Action | null {
   const wind = (seat - view.dealer + 4) % 4;
   const valuable = (t: number) => t >= 31 || t === 27 + view.roundWind || t === 27 + wind;
   const own = players[seat];
-  const hasTai = own.bonus.some(t => t >= 42 || (t - 34) % 4 === wind)
-    || own.melds.some(m => valuable(m.tiles[0]));
+  const hk = view.rules.profile === 'hk';
+  const bonus = hk && !own.bonus.length ? 1 : own.bonus.filter(t => t >= 42 || (t - 34) % 4 === wind).length;
+  const hasTai = bonus + own.melds.filter(m => valuable(m.tiles[0])).length >= view.rules.minTai;
   const frequencies = [0, 0, 0];
   for (const t of [...hand, ...own.melds.flatMap(m => m.tiles)]) {
     if (t < 27) frequencies[Math.floor(t / 9)]++;
   }
-  const target = frequencies.findIndex(n => n >= 8);
+  const target = frequencies.findIndex(n => n >= (hk && !hasTai ? 7 : 8));
   const connected = (t: number, offset: number) =>
     t < 27 && Math.floor(t / 9) === Math.floor((t + offset) / 9) && hand.includes(t + offset);
   const weight = (t: number) => {
@@ -316,7 +345,7 @@ export function botAction(view: View): Action | null {
   if (view.phase === 'claim') {
     const { tile } = view.lastDiscard!;
     const pong = actions.find(a => a.type === 'pong');
-    if (pong && (valuable(tile) || hasTai || target >= 0
+    if (pong && (valuable(tile) || hasTai || (target >= 0 && (!hk || Math.floor(tile / 9) === target))
         || hand.filter(t => copies(hand, t) >= 2).length >= 6)) return pong;
     const chi = actions.filter(a => a.type === 'chi')
       .filter(a => target < 0 || hasTai || Math.floor(a.start / 9) === target);

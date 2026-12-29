@@ -1,4 +1,5 @@
 import { tile, avatar, tileName } from './tile-art.js';
+import { profileFor } from './profiles.js';
 export { tile, avatar, tileName };
 
 const winds = ['East', 'South', 'West', 'North'];
@@ -44,9 +45,9 @@ function sideView(state, seat, side, changed) {
     ? `<span class="mj-last${added?' mj-arrive':''}">${tile(k)}</span>` : tile(k)).join('');
   const groups = player.melds.map(m => `<span class="mj-set">${list(m.tiles)}</span>`).join('');
   const bonus = player.bonus.length ? `<span class="mj-bonuses">${list(player.bonus)}</span>` : '';
-  // Display the remaining two-high stacks, including the 15 reserved
+  // Display the remaining two-high stacks, including the reserved
   // tiles. Their distribution is illustrative, never the real wall order.
-  const remaining = state.wallCount + 15;
+  const remaining = state.wallCount + profileFor(state.rules).reserve;
   const units = Math.floor(remaining / 4) + (seat < remaining % 4 ? 1 : 0);
   const stack = tile(null);
   const size = Math.min(1, 3 / Math.ceil(discards.length / 6));
@@ -79,15 +80,17 @@ function controls(state) {
   } else if (state.phase === 'claim') {
     title = `${last?.robKong ? 'Added kong' : 'Discard'} · ${tileName(last?.tile)}`;
     tip = options ? 'Claim the tile or pass' : 'Waiting for claims';
+    if (options && state.rules.profile === 'hk' && !state.wallCount) tip = 'Final discard · Win or pass';
   } else if (state.actions.some(a => a.type === 'win')) {
     title = 'Winning hand';
-    tip = canDiscard ? 'Win now or keep playing.' : 'Final draw · Claim your win.';
+    tip = state.wallCount ? 'Win now or keep playing.' : 'Final draw · Claim your win.';
   } else if (canDiscard) {
     title = 'Your turn';
-    tip = 'Tap a tile, then choose Discard.';
+    tip = state.wallCount ? 'Tap a tile, then choose Discard.' : 'Final turn · Choose your last discard.';
   } else {
     title = `${who}’s turn`;
-    tip = 'Build four sets and a pair. Tap a player to inspect.';
+    tip = state.rules.profile === 'hk' ? 'All pong earns 3 faan. Tap a player to inspect.'
+      : 'Build four sets and a pair. Tap a player to inspect.';
   }
   if (watching) tip = 'Watching · Seats locked for this hand';
   return `<div class="mj-controls">
@@ -125,7 +128,7 @@ function inspect(root, state, seat) {
     <div>${player.melds.map(m => `<div class="mj-group">
       ${list(m.tiles)}<span>${m.from === seat ? 'Concealed' : 'From ' + wind(state,m.from)} · ${actionNames[m.type]}</span>
     </div>`).join('') || 'No melds yet'}</div>
-    <h3>Flowers, seasons &amp; animals</h3><div>${list(player.bonus) || 'No bonus tiles yet'}</div>
+    <h3>${escape(profileFor(state.rules).bonus)}</h3><div>${list(player.bonus) || 'No bonus tiles yet'}</div>
     <h3>Discards</h3><div>${list(player.discards) || 'No discards yet'}</div>`;
   if (!dialog.open) dialog.showModal();
 }
@@ -148,10 +151,11 @@ export function renderTable(root, state, send) {
   const changed = fresh ? state.players.findIndex((p,i) => p.discards.length > previous.state.players[i].discards.length) : -1;
   const called = fresh ? state.players.findIndex((p,i) => p.melds.length > previous.state.players[i].melds.length) : -1;
   const event = called < 0 ? '' : `<div class="mj-call">${wind(state,called)} · ${actionNames[state.players[called].melds.at(-1).type]}</div>`;
-  const stage = `<div class="mj-stage">
+  const house = profileFor(state.rules);
+  const stage = `<div class="mj-stage" data-profile="${state.rules.profile === 'hk' ? 'hk' : 'sg'}">
     ${flourish}${flourish}
     <div class="mj-meta"><span>${winds[state.roundWind]} round</span>Hand ${state.handNumber}</div>
-    <div class="mj-meta mj-limit"><span>Min ${state.rules.minTai} tai</span>${state.rules.cap} tai cap</div>
+    <div class="mj-meta mj-limit"><span>${house.region}</span>${state.rules.minTai}–${state.rules.cap} ${house.unit}</div>
     <div class="mj-board">
       ${sides.map((side,i) => sideView(state,(base+i)%4,side,changed)).join('')}
       <div class="mj-hub mj-${turnSide}${same?'':' mj-turn'}">

@@ -2,7 +2,7 @@ import { verifyJwt } from '../auth';
 import { getUser } from '../db';
 import { normalizePlayerName } from '../player-name';
 import type { Env } from '../types';
-import { DEFAULT_RULES, type Rules } from './engine';
+import { DEFAULT_RULES, isRules, type Rules } from './engine';
 import { leaderboard } from './stats';
 
 interface Options {
@@ -35,17 +35,20 @@ export async function mahjongRoute(request: Request, env: Env, generateCode: () 
   const url = new URL(request.url);
   const bearer = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1] ?? null;
   if (url.pathname === '/api/mahjong/create' && request.method === 'POST') {
-    const body = await request.json<{ practice?: boolean; minTai?: number; cap?: number }>().catch(() => null);
+    const body = await request.json<{ practice?: boolean; profile?: string; minTai?: number; cap?: number }>().catch(() => null);
     if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ error: 'Invalid options.' }, { status: 400 });
-    const { minTai = DEFAULT_RULES.minTai, cap = DEFAULT_RULES.cap } = body;
-    if ((minTai !== 1 && minTai !== 2) || (cap !== 5 && cap !== 10)) {
+    const { profile = 'sg' } = body;
+    const defaults = profile === 'hk' ? { minTai: 3, cap: 13 } : DEFAULT_RULES;
+    const { minTai = defaults.minTai, cap = defaults.cap } = body;
+    const rules = { profile, minTai, cap };
+    if (!isRules(rules) || (body.practice !== undefined && typeof body.practice !== 'boolean')) {
       return Response.json({ error: 'Invalid table rules.' }, { status: 400 });
     }
     // A private, session-scoped practice key cannot claim a live or Telegram seat.
     const key = body.practice === true ? crypto.randomUUID() : undefined;
     const creator = key ? { id: 'solo_' + key, name: 'You' } : await identity(env, bearer);
     if (!creator) return Response.json({ error: 'Sign in with Telegram to create a room.' }, { status: 401 });
-    const roomCode = await createMahjongRoom(env, generateCode, { creator, practice: !!key, rules: { minTai, cap } });
+    const roomCode = await createMahjongRoom(env, generateCode, { creator, practice: !!key, rules });
     return roomCode ? Response.json({ roomCode, key }, { headers: { 'Cache-Control': 'no-store' } })
       : Response.json({ error: 'Could not allocate a room. Try again.' }, { status: 503 });
   }
@@ -63,8 +66,10 @@ export async function mahjongRoute(request: Request, env: Env, generateCode: () 
     return env.MAHJONG_ROOM.getByName(code).fetch(new Request(forward, request));
   }
   if (url.pathname === '/api/mahjong/leaderboard' && request.method === 'GET') {
+    const profile = url.searchParams.get('profile') ?? 'sg';
+    if (profile !== 'sg' && profile !== 'hk') return Response.json({ error: 'Invalid profile.' }, { status: 400 });
     const person = await identity(env, bearer);
-    const board = await leaderboard(env.DB, person ? Number(person.id.slice(3)) : undefined)
+    const board = await leaderboard(env.DB, person ? Number(person.id.slice(3)) : undefined, 5, undefined, profile)
       .catch(() => ({ top: [], me: null }));
     return Response.json(board, { headers: { 'Cache-Control': 'private, no-store' } });
   }

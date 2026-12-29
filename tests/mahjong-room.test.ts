@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 
 // Test-only workerd entry point. The production Worker exposes none of these
 // controls. Timing and wall contents are deterministic for claim races.
+const poll = <T>(read: () => T) => expect.poll(read, { timeout: 10_000 });
 const entry = `
 import { MahjongRoom } from './src/mahjong/room';
 export class TestRoom extends MahjongRoom {
@@ -59,18 +60,18 @@ async function start(code: string) {
     ws.addEventListener('message', e => frames.push(JSON.parse(String(e.data))));
     const view = () => frames.filter(f => f.type === 'state').at(-1);
     const send = (type: string, action?: object, revision = view()?.revision) => ws.send(JSON.stringify({ type, revision, action }));
-    await expect.poll(view, { timeout: 10000 }).toBeDefined();
+    await poll(view).toBeDefined();
     return { ws, frames, view, send };
   }
   const players = await Promise.all([1, 2, 3, 4].map(n => open('tg_' + n)));
   for (const [i, p] of players.entries()) {
     p.send('join');
-    await expect.poll(() => p.view().seat, { timeout: 10000 }).toBe(i);
+    await poll(() => p.view().seat).toBe(i);
   }
   const host = players[0];
-  await expect.poll(() => host.view().seats.length).toBe(4);
+  await poll(() => host.view().seats.length).toBe(4);
   host.send('start');
-  await expect.poll(() => host.view().game?.phase).toBe('turn');
+  await poll(() => host.view().game?.phase).toBe('turn');
   return { players, state, patch, open, tick: () => post('test-tick') };
 }
 
@@ -88,12 +89,12 @@ it('accepts one discard across duplicate requests, hides hands and rejects a sta
     p.ws.send('not valid json');
     p.ws.send('x'.repeat(2048));
     p.send('play', move);
-    await expect.poll(() => p.frames.some(f => f.type === 'error')).toBe(true);
+    await poll(() => p.frames.some(f => f.type === 'error')).toBe(true);
   }
   expect((await state()).revision).toBe(first.revision);
   east.send('play', move);
   east.send('play', move);
-  await expect.poll(() => east.frames.some(f => f.type === 'error')).toBe(true);
+  await poll(() => east.frames.some(f => f.type === 'error')).toBe(true);
   const saved = await state();
   expect(saved.revision).toBe(first.revision + 1);
   expect(saved.game.players[0].discards).toEqual([move.tile]);
@@ -115,21 +116,21 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   game.players[3].hand = [4, 4, 7];
   await patch({ game });
   east.send('play', { type: 'discard', tile: 4 });
-  await expect.poll(() => west.view().game.phase).toBe('claim');
+  await poll(() => west.view().game.phase).toBe('claim');
   const framesBefore = west.frames.length;
   south.send('play', { type: 'chi', start: 2 }, revision + 1);
-  await expect.poll(() => south.view().game.actions).toEqual([]);
+  await poll(() => south.view().game.actions).toEqual([]);
   expect(west.frames.length).toBe(framesBefore);
   west.send('play', { type: 'win' }, revision + 1);
-  await expect.poll(() => west.view().game.actions).toEqual([]);
+  await poll(() => west.view().game.actions).toEqual([]);
   await patch({ claimUntil: Date.now() - 100 });
   await tick();
-  await expect.poll(() => east.view().game.phase).toBe('finished');
+  await poll(() => east.view().game.phase).toBe('finished');
   expect(east.view().game.result.winner).toBe(2);
   expect(east.view().game.players.map((p: any) => !!p.hand)).toEqual([false, false, true, false]);
   expect((await state()).pending).toHaveLength(1);
   east.send('start');
-  await expect.poll(() => east.view().game.handNumber).toBe(2);
+  await poll(() => east.view().game.handNumber).toBe(2);
   expect(east.view().game.dealer).toBe(1);
   const before = await state();
   for (const file of ['0001_users', '0017_mahjong']) {
@@ -139,7 +140,7 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   for (const id of [1,2,3,4]) await db.prepare('INSERT INTO users (telegram_id, display_name, created_at) VALUES (?, ?, 0)').bind(id, 'Player').run();
   await patch({ retryAt: Date.now() - 100 });
   await tick();
-  await expect.poll(async () => (await state()).pending).toEqual([]);
+  await poll(async () => (await state()).pending).toEqual([]);
   expect((await state()).game).toEqual(before.game);
   expect(await db.prepare('SELECT SUM(games_played) FROM mahjong_stats').first('SUM(games_played)')).toBe(4);
   players.forEach(p => p.ws.close());

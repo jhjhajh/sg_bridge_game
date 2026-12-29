@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { normalizePlayerName } from '../player-name';
 import { isChatMember } from '../telegram';
 import type { Env } from '../types';
-import { applyAction, botAction, createGame, DEFAULT_RULES, legalActions, viewFor, type Game, type Rules } from './engine';
+import { applyAction, botAction, createGame, DEFAULT_RULES, legalActions, nextDeal, viewFor, type Game, type Rules } from './engine';
 import { recordResult, type Completion } from './stats';
 
 type Person = { id: string; name: string };
@@ -39,11 +39,8 @@ const seatFor = (p: Person, bot = false): Seat => ({ ...p, bot, score: 0 });
 const member = (id: string) => /^tg_[1-9]\d*$/.test(id);
 
 function deal(state: State) {
-  const last = state.game;
-  const rotate = last?.result && last.result.winner !== null && last.result.winner !== last.dealer;
-  const dealer = ((last?.dealer ?? 0) + (rotate ? 1 : 0)) % 4;
-  const wind = ((last?.roundWind ?? 0) + (rotate && !dealer ? 1 : 0)) % 4;
-  state.game = createGame(state.rules, dealer, wind);
+  const { dealer, roundWind } = nextDeal(state.game);
+  state.game = createGame(state.rules, dealer, roundWind);
   state.handNumber++;
 }
 
@@ -65,7 +62,7 @@ function moved(state: State, wasClaim: boolean) {
   if (state.practice || !state.seats.every(s => member(s.id))) return;
   state.pending.push({
     gameId: crypto.randomUUID(), telegramIds: state.seats.map(s => Number(s.id.slice(3))),
-    winner, deltas, groupId: state.groupId,
+    winner, deltas, groupId: state.groupId, profile: game.rules.profile ?? 'sg',
   });
   state.retryAt ??= Date.now();
 }

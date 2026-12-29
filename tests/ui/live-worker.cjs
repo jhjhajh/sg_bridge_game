@@ -6,10 +6,11 @@ const path = require('node:path');
 
 // `outboundService` (optional) intercepts the Worker's outbound fetches, e.g. to capture Telegram API calls.
 // `skipMigrations` (optional) leaves named migration files unapplied, e.g. to test a not-yet-migrated database.
-exports.startWorker = async function startWorker(port = 4210, testBindings = {}, { outboundService, skipMigrations = [] } = {}) {
+// Optional esbuild plugins supply reproducible deals only in the local test bundle.
+exports.startWorker = async function startWorker(port = 4210, testBindings = {}, { outboundService, skipMigrations = [], plugins = [] } = {}) {
   const root = path.join(__dirname, '../..');
   const { outputFiles } = await build({
-    absWorkingDir: root, entryPoints: ['src/index.ts'], bundle: true, write: false,
+    absWorkingDir: root, entryPoints: ['src/index.ts'], bundle: true, write: false, plugins,
     format: 'esm', platform: 'neutral', target: 'es2022', external: ['cloudflare:*', 'node:*'],
   });
   const stateRoot = path.resolve(root, '.wrangler');

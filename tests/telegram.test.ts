@@ -7,6 +7,14 @@ const update = (text: string, chatType = 'supergroup') => ({
 });
 
 describe('parseUpdate', () => {
+  it('selects Hong Kong only for a Mahjong command with the explicit argument', () => {
+    const update = (text: string) => parseUpdate({ message: {
+      chat: { id: -100123, type: 'supergroup' }, from: { id: 42 }, text,
+    } });
+    expect(update('/newmahjong@funCentral_bot HK')).toMatchObject({ command: 'newmahjong', mahjongProfile: 'hk' });
+    expect(update('/newbridge hk')).not.toHaveProperty('mahjongProfile');
+    expect(update('/newmahjong')).not.toHaveProperty('mahjongProfile');
+  });
   it.each([
     ['/newgame', 'newgame'], // the original entry point now opens the game chooser
     ['/newgame@funCentral_bot', 'newgame'],
