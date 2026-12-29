@@ -3,6 +3,7 @@ import { getUser } from '../db';
 import { normalizePlayerName } from '../player-name';
 import type { Env } from '../types';
 import { DEFAULT_RULES, isRules, type Rules } from './engine';
+import { lesson } from './lesson';
 import { leaderboard } from './stats';
 
 interface Options {
@@ -33,6 +34,12 @@ async function identity(env: Env, token: string | null) {
 
 export async function mahjongRoute(request: Request, env: Env, generateCode: () => string): Promise<Response> {
   const url = new URL(request.url);
+  if (url.pathname === '/api/mahjong/lesson' && request.method === 'GET') {
+    const profile = url.searchParams.get('profile');
+    const rules = { profile, minTai: Number(url.searchParams.get('minTai')), cap: Number(url.searchParams.get('cap')) };
+    if (!isRules(rules)) return Response.json({ error: 'Invalid lesson rules.' }, { status: 400 });
+    return Response.json(lesson(rules));
+  }
   const bearer = request.headers.get('Authorization')?.match(/^Bearer (.+)$/)?.[1] ?? null;
   if (url.pathname === '/api/mahjong/create' && request.method === 'POST') {
     const body = await request.json<{ practice?: boolean; profile?: string; minTai?: number; cap?: number }>().catch(() => null);

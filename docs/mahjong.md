@@ -11,10 +11,16 @@ Hong Kong uses no animals and has its own passing, bonus, dealer rotation and sc
 
 Open **Play Mahjong** on the hub, or `/mahjong/`. The [house rules](mahjong-rules.md) cover scoring, passing restrictions, optional settings and differences from other Singapore tables.
 
+## Learn Mahjong
+
+Choose a ruleset, then **Learn Mahjong** to play one guided East hand. Find a suit, choose discards, claim a chi, pong and kong, and see the bonus replacements, win and itemized settlement. Restart or exit at any time. **Skip to practice** and the final practice button deal a fresh, untimed hand with three bots. **Practise with bots** and **Play multiplayer** bypass the lesson.
+
+The read-only `GET /api/mahjong/lesson` takes only the selected rules. It constructs a fixed example using the real engine, then returns East’s views and suggested moves. It cannot read or change a room or write a score. Lesson decisions remain on the device.
+
 ## At the table
 
 - **Practise with bots** starts a private, untimed, unranked session with three computer players. You can refresh in the same tab. A session-storage key is required, and the room code alone cannot open it.
-- **Create a room** signs you in with the shared Telegram widget if needed. Share the link or four-character code. Three other signed-in friends take seats. The first connected seat hosts and deals once everyone is present. In Telegram, use `/newgame` → Singapore Mahjong, `/newmahjong` or `/newmahjonggame`. These group commands start a Singapore table. Type `/newmahjong hk` for Hong Kong Old Style.
+- **Play multiplayer** signs you in with the shared Telegram widget if needed. Share the link or four-character code. Three other signed-in friends take seats. The first connected seat hosts and deals once everyone is present. In Telegram, use `/newgame` → Singapore Mahjong, `/newmahjong` or `/newmahjonggame`. These group commands start a Singapore table. Type `/newmahjong hk` for Hong Kong Old Style.
 - A live invite allows spectating. A viewer sees public discards, melds, bonuses, points and concealed counts. Only a winner's rack is revealed at settlement. The latest tab for an authenticated player takes over that seat. Sign back in from an invitation to reclaim your seat.
 - Tap a tile, then **Discard**. Keyboard users can move between tiles with the arrow keys, toggle a selection with Space or Enter and cancel it with Escape. Choose a portrait to enlarge a player's public tiles. **Guide** explains sets and scoring and offers reduced motion, higher contrast and optional tile labels. The reserve is included in the illustrated stacks. Their locations are illustrative. The centre counts playable tiles only.
 - You have 15 seconds to claim in a live game. A missing reply passes. A normal turn waits for its owner. An offline seat stays reserved. If someone cannot return, the current host can abandon the hand and reset table totals, then remove disconnected seats in the lobby. Completed scores remain recorded. A spectator cannot play, deal or end a hand.
@@ -33,8 +39,8 @@ Use the [development setup](development.md) and the matching Chromium build for 
 
 ```sh
 npm ci --include=dev
-npx vitest run tests/mahjong-engine.test.ts tests/mahjong-hk.test.ts tests/mahjong-room.test.ts tests/mahjong-stats.test.ts tests/mahjong-auth.test.ts --maxWorkers=1
-npx playwright test tests/ui/mahjong-live.pw.js tests/ui/mahjong-profiles.pw.js tests/ui/telegram-live.pw.js
+npx vitest run tests/mahjong-engine.test.ts tests/mahjong-hk.test.ts tests/mahjong-lesson.test.ts tests/mahjong-room.test.ts tests/mahjong-stats.test.ts tests/mahjong-auth.test.ts --maxWorkers=1
+npx playwright test tests/ui/mahjong-live.pw.js tests/ui/mahjong-profiles.pw.js tests/ui/mahjong-lesson.pw.js tests/ui/telegram-live.pw.js
 npm run test:pr
 ```
 

@@ -1,4 +1,5 @@
 import { renderTable, tile, avatar } from './table.js';
+import { bindLesson } from './lesson.js';
 import { profileFor } from './profiles.js';
 
 const el = id => document.getElementById(id);
@@ -69,6 +70,7 @@ function updateSettings() {
 }
 el('profile-select').onchange = el('min-tai').onchange = el('cap').onchange = updateSettings;
 updateSettings();
+bindLesson(options);
 el('board').onclick = async () => {
   const rules = options();
   el('leader-profile').textContent = profileFor(rules).name;

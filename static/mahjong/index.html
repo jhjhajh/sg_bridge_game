@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/mahjong/game.css">
   <link rel="stylesheet" href="/mahjong/table.css">
+  <link rel="stylesheet" href="/mahjong/lesson.css">
   <script defer src="/fc-auth.js"></script>
   <script type="module" src="/mahjong/game.js"></script>
 </head>
@@ -39,8 +40,9 @@
           <option value="sg">Singapore</option>
           <option value="hk">Hong Kong Old Style</option>
         </select>
+        <button type="button" id="learn" class="secondary">Learn Mahjong</button>
         <button type="button" id="practice" class="cta">Practise with bots <span aria-hidden="true">→</span></button>
-        <button type="button" id="create" class="secondary">Create a room</button>
+        <button type="button" id="create" class="secondary">Play multiplayer</button>
         <details>
           <summary>Table rules <span id="settings-summary" aria-live="polite">1 tai minimum · 5 tai cap</span></summary>
           <div class="selects" id="sg-limits">

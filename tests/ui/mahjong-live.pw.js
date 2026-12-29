@@ -55,7 +55,7 @@ test('hub to a four-player game, room code, guest isolation, desktop discard, to
     await capture(page, 'mahjong-lobby');
     await page.locator('#home summary').click();
     await page.locator('#min-tai').selectOption('2');
-    await page.getByRole('button', { name: 'Create a room' }).click();
+    await page.getByRole('button', { name: 'Play multiplayer' }).click();
     await expect(page.locator('#occupied')).toHaveText('1 of 4 seated');
     const code = east.state().roomCode;
     const path = '/mahjong/#' + code;
