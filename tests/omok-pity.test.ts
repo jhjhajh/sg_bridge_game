@@ -1,14 +1,10 @@
 // Real local D1 transactions: pity eligibility is decided inside the completion batch.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import type { D1Database } from '@cloudflare/workers-types';
 import { recordOmokGame, type OmokGameResult } from '../src/omok/db';
 import { computeOmokDeltas } from '../src/omok/rating';
-import { createOmokDb } from './omok-persistence-harness';
+import { ratingTests } from './rating-persistence-harness';
 
-type Harness = Awaited<ReturnType<typeof createOmokDb>>;
-let worker: Harness;
-let db: Harness['db'];
-const tables = ['omok_games', 'omok_rating_history', 'omok_ratings', 'omok_group_stats'];
 const win = (gameId: string, winner = 1, loser = 2): OmokGameResult => ({
   gameId, roomCode: 'PITY', numPlayers: 2,
   players: [
@@ -16,29 +12,31 @@ const win = (gameId: string, winner = 1, loser = 2): OmokGameResult => ({
     { telegramId: loser, place: 2, won: false, draw: false },
   ],
 });
-// Fixed timestamps intentionally exercise deterministic ordering of same-second games.
-const complete = (result: OmokGameResult) => recordOmokGame(db, result, 100);
-const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n');
-const ratings = () => db.prepare('SELECT telegram_id, rating, games_played FROM omok_ratings ORDER BY telegram_id').all().then(result => result.results);
-async function expected(result: OmokGameResult, protectedMatch: boolean) {
-  const rows = await ratings();
-  const players = result.players.map(player => {
-    const row = rows.find(row => row.telegram_id === player.telegramId);
-    return { ...player, rating: Number(row?.rating ?? 1000), gamesPlayed: Number(row?.games_played ?? 0) };
-  });
-  const deltas = computeOmokDeltas(players, protectedMatch);
-  return result.players.map(player => deltas.get(player.telegramId));
-}
-async function losses(n = 3) {
-  for (let i = 1; i <= n; i++) await complete(win(`loss-${i}`));
+function streak(db: D1Database) {
+  // Fixed timestamps intentionally exercise deterministic ordering of same-second games.
+  const complete = (result: OmokGameResult) => recordOmokGame(db, result, 100);
+  const count = (table: string) => db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n');
+  const ratings = () => db.prepare('SELECT telegram_id, rating, games_played FROM omok_ratings ORDER BY telegram_id').all().then(result => result.results);
+  async function expected(result: OmokGameResult, protectedMatch: boolean) {
+    const rows = await ratings();
+    const players = result.players.map(player => {
+      const row = rows.find(row => row.telegram_id === player.telegramId);
+      return { ...player, rating: Number(row?.rating ?? 1000), gamesPlayed: Number(row?.games_played ?? 0) };
+    });
+    const deltas = computeOmokDeltas(players, protectedMatch);
+    return result.players.map(player => deltas.get(player.telegramId));
+  }
+  async function losses(n = 3) {
+    for (let i = 1; i <= n; i++) await complete(win(`loss-${i}`));
+  }
+  return { complete, count, ratings, expected, losses };
 }
 
 describe('Omok repeated-opponent protection (real D1)', () => {
-  beforeAll(async () => { worker = await createOmokDb(); db = worker.db; }, 30000);
-  afterAll(async () => { await worker?.stop(); });
-  beforeEach(async () => { for (const table of tables) await db.prepare(`DELETE FROM ${table}`).run(); });
+  const it = ratingTests('0016_omok.sql');
 
-  it('starts on the fourth consecutive loss, halves both changes and continues across rooms', async () => {
+  it('starts on the fourth consecutive loss, halves both changes and continues across rooms', async ({ db }) => {
+    const { complete, count, expected } = streak(db);
     for (let i = 1; i <= 3; i++) {
       const result = win(`loss-${i}`);
       const full = await expected(result, false);
@@ -53,7 +51,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     expect(await count('omok_rating_history')).toBe(10);
   });
 
-  it.each(['win', 'draw', 'another opponent'])('a rated %s breaks the losing player\'s streak', async kind => {
+  it.for(['win', 'draw', 'another opponent'])('a rated %s breaks the losing player\'s streak', async (kind, { db }) => {
+    const { complete, expected, losses } = streak(db);
     await losses();
     const breaker = kind === 'win' ? win('break', 2, 1)
       : kind === 'another opponent' ? win('break', 3, 2)
@@ -65,7 +64,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     expect((await complete(next)).map(change => change.delta)).toEqual(full);
   });
 
-  it('uses committed history order even if the wall clock moves backwards', async () => {
+  it('uses committed history order even if the wall clock moves backwards', async ({ db }) => {
+    const { complete, expected, losses } = streak(db);
     await losses();
     await recordOmokGame(db, win('clock-break', 3, 2), 50);
     const next = win('after-clock-break');
@@ -73,7 +73,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     expect((await complete(next)).map(change => change.delta)).toEqual(full);
   });
 
-  it('does not break the loser streak when only the winner plays somebody else', async () => {
+  it('does not break the loser streak when only the winner plays somebody else', async ({ db }) => {
+    const { complete, expected, losses } = streak(db);
     await losses();
     await complete(win('winner-other-match', 1, 3));
     const next = win('fourth-loss');
@@ -81,7 +82,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     expect((await complete(next)).map(change => change.delta)).toEqual(half);
   });
 
-  it('uses the same protection when the losing player history is inserted first', async () => {
+  it('uses the same protection when the losing player history is inserted first', async ({ db }) => {
+    const { complete, expected, losses } = streak(db);
     await losses();
     const next = win('loser-first');
     next.players.reverse();
@@ -93,7 +95,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     for (const change of changes) expect(change.after - change.before).toBe(change.delta);
   });
 
-  it('duplicate retries neither apply protection twice nor add extra streak results', async () => {
+  it('duplicate retries neither apply protection twice nor add extra streak results', async ({ db }) => {
+    const { complete, count, ratings, expected, losses } = streak(db);
     await losses();
     const result = win('duplicate-fourth');
     const half = await expected(result, true);
@@ -107,7 +110,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     expect(await count('omok_rating_history')).toBe(8);
   });
 
-  it('rolls back a protected result on a late failure, then retries exactly once', async () => {
+  it('rolls back a protected result on a late failure, then retries exactly once', async ({ db }) => {
+    const { complete, count, ratings, expected, losses } = streak(db);
     await losses();
     const before = await ratings();
     const result = { ...win('failed-fourth'), groupId: '-missing', memberIds: [1, 2] };
@@ -121,7 +125,8 @@ describe('Omok repeated-opponent protection (real D1)', () => {
     expect(await complete(result)).toEqual([]);
   });
 
-  it('concurrent distinct results crossing the threshold protect only the fourth loss', async () => {
+  it('concurrent distinct results crossing the threshold protect only the fourth loss', async ({ db }) => {
+    const { count, ratings, expected, losses } = streak(db);
     await losses(2);
     const full = await expected(win('third'), false);
     // The fourth loss must use the ratings AFTER the third, not the shared

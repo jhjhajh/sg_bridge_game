@@ -1,11 +1,9 @@
 // Deterministic fault injection on real local D1/SQLite, not mocked Elo arithmetic.
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { describe, expect } from 'vitest';
 import type { D1Database } from '@cloudflare/workers-types';
 import { recordOmokGame, type OmokGameResult } from '../src/omok/db';
-import { createOmokDb } from './omok-persistence-harness';
+import { ratingTests } from './rating-persistence-harness';
 
-type Harness = Awaited<ReturnType<typeof createOmokDb>>;
-let actual: Harness, oracle: Harness;
 const tables = ['omok_games', 'omok_rating_history', 'omok_ratings', 'omok_group_stats'];
 const win = (gameId: string, winner = 1, loser = 2): OmokGameResult => ({
   gameId, roomCode: gameId, numPlayers: 2, groupId: '-100', memberIds: [winner, loser],
@@ -16,14 +14,14 @@ const win = (gameId: string, winner = 1, loser = 2): OmokGameResult => ({
 });
 const complete = (db: D1Database, result: OmokGameResult) => recordOmokGame(db, result, 100);
 async function snapshot(db: D1Database) {
-  const output: Record<string, unknown> = {};
-  for (const table of tables) output[table] = (await db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`).all()).results;
-  return output;
+  const rows = await db.batch(tables.map(table => db.prepare(`SELECT * FROM ${table} ORDER BY 1, 2`)));
+  return Object.fromEntries(tables.map((table, i) => [table, rows[i].results]));
 }
 async function seed(db: D1Database, games = 29) {
-  for (let id = 1; id <= 5; id++) await db.prepare(
+  const insert = db.prepare(
     'INSERT INTO omok_ratings (telegram_id, rating, games_played, updated_at) VALUES (?, 1000, ?, 0)',
-  ).bind(id, games).run();
+  );
+  await db.batch([1, 2, 3, 4, 5].map(id => insert.bind(id, games)));
 }
 function barrier(db: D1Database) {
   let arrivals = 0;
@@ -43,29 +41,24 @@ function barrier(db: D1Database) {
 }
 
 describe('Omok cross-room concurrency and retry chaos (real D1)', () => {
-  beforeAll(async () => { actual = await createOmokDb(); oracle = await createOmokDb(); }, 30000);
-  afterAll(async () => { await actual?.stop(); await oracle?.stop(); });
-  beforeEach(async () => {
-    for (const db of [actual.db, oracle.db]) for (const table of tables) await db.prepare(`DELETE FROM ${table}`).run();
-  });
+  const it = ratingTests('0016_omok.sql');
 
-  it.each(['new players', 'K-factor boundary', 'shared player second', 'draw changes game count'])('%s: overlapping old snapshots equal a valid sequential execution', async (scenario) => {
-    if (scenario !== 'new players') for (const db of [actual.db, oracle.db]) await seed(db);
+  it.for(['new players', 'K-factor boundary', 'shared player second', 'draw changes game count'])('%s: overlapping old snapshots equal a valid sequential execution', async (scenario, { db: actual, oracle }) => {
+    if (scenario !== 'new players') for (const db of [actual, oracle]) await seed(db);
     const a = win('AAAA');
     const b = scenario === 'shared player second' ? win('BBBB', 3, 1) : win('BBBB', 1, 3);
     if (scenario === 'draw changes game count') a.players = a.players.map((p) => ({ ...p, place: 1, won: false, draw: true }));
-    const racing = barrier(actual.db as unknown as D1Database);
+    const racing = barrier(actual);
     expect((await Promise.all([complete(racing, a), complete(racing, b)])).map((r) => r.length)).toEqual([2, 2]);
     expect(racing.arrivals).toBe(3); // a stale transaction must re-read and recompute
-    const order = (await actual.db.prepare('SELECT game_id FROM omok_games ORDER BY rowid').all<{ game_id: string }>()).results;
-    for (const row of order) await complete(oracle.db as unknown as D1Database, [a, b].find((r) => r.gameId === row.game_id)!);
-    expect(await snapshot(actual.db as unknown as D1Database)).toEqual(await snapshot(oracle.db as unknown as D1Database));
-    if (scenario === 'K-factor boundary') expect(await actual.db.prepare('SELECT rating, games_played FROM omok_ratings WHERE telegram_id = 1').first()).toEqual({ rating: 1012, games_played: 31 });
+    const order = (await actual.prepare('SELECT game_id FROM omok_games ORDER BY rowid').all<{ game_id: string }>()).results;
+    for (const row of order) await complete(oracle, [a, b].find((r) => r.gameId === row.game_id)!);
+    expect(await snapshot(actual)).toEqual(await snapshot(oracle));
+    if (scenario === 'K-factor boundary') expect(await actual.prepare('SELECT rating, games_played FROM omok_ratings WHERE telegram_id = 1').first()).toEqual({ rating: 1012, games_played: 31 });
   });
 
-  it('contention exhaustion commits nothing and remains retryable', async () => {
-    await seed(actual.db as unknown as D1Database);
-    const db = actual.db;
+  it('contention exhaustion commits nothing and remains retryable', async ({ db }) => {
+    await seed(db);
     let attempts = 0;
     const alwaysStale = {
       prepare: db.prepare.bind(db),
@@ -80,22 +73,22 @@ describe('Omok cross-room concurrency and retry chaos (real D1)', () => {
     expect(attempts).toBe(5);
     for (const table of ['omok_games', 'omok_rating_history', 'omok_group_stats']) expect(await db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n')).toBe(0);
     expect(await db.prepare('SELECT rating, games_played FROM omok_ratings WHERE telegram_id = 1').first()).toEqual({ rating: 1000, games_played: 29 });
-    expect(await complete(db as unknown as D1Database, win('retry-later'))).toHaveLength(2);
+    expect(await complete(db, win('retry-later'))).toHaveLength(2);
   });
 
-  it('duplicate/reordered completions, late rollback and lost acknowledgements converge to sequential history', async () => {
-    for (const db of [actual.db, oracle.db]) await seed(db as unknown as D1Database, 27);
+  it('duplicate/reordered completions, late rollback and lost acknowledgements converge to sequential history', async ({ db: actual, oracle }) => {
+    for (const db of [actual, oracle]) await seed(db, 27);
     const inputs = Array.from({ length: 12 }, (_, i) => win(`chaos-${i}`, i % 3 === 0 ? 2 + i % 4 : 1, i % 3 === 0 ? 1 : 2 + i % 4));
     // A failure at the LAST statement must roll back history, rating and group writes.
-    await actual.db.prepare("CREATE TRIGGER fail_completion BEFORE INSERT ON omok_games WHEN NEW.game_id = 'chaos-0' BEGIN SELECT RAISE(ABORT, 'injected late completion failure'); END").run();
-    await expect(complete(actual.db as unknown as D1Database, inputs[0])).rejects.toThrow('injected');
-    expect(await actual.db.prepare('SELECT COUNT(*) AS n FROM omok_rating_history').first('n')).toBe(0);
-    await actual.db.prepare('DROP TRIGGER fail_completion').run();
+    await actual.prepare("CREATE TRIGGER fail_completion BEFORE INSERT ON omok_games WHEN NEW.game_id = 'chaos-0' BEGIN SELECT RAISE(ABORT, 'injected late completion failure'); END").run();
+    await expect(complete(actual, inputs[0])).rejects.toThrow('injected');
+    expect(await actual.prepare('SELECT COUNT(*) AS n FROM omok_rating_history').first('n')).toBe(0);
+    await actual.prepare('DROP TRIGGER fail_completion').run();
     let lost = false;
     const lossy = {
-      prepare: actual.db.prepare.bind(actual.db),
+      prepare: actual.prepare.bind(actual),
       async batch(statements: Parameters<D1Database['batch']>[0]) {
-        const result = await actual.db.batch(statements);
+        const result = await actual.batch(statements);
         if (!lost) { lost = true; throw new Error('injected lost acknowledgement AFTER commit'); }
         return result;
       },
@@ -104,14 +97,14 @@ describe('Omok cross-room concurrency and retry chaos (real D1)', () => {
       const batch = inputs.slice(wave * 3, wave * 3 + 3).reverse();
       const attempts = [...batch, batch[0]];
       const settled = await Promise.allSettled(attempts.map((result) => complete(lossy, result)));
-      for (let i = 0; i < settled.length; i++) if (settled[i].status === 'rejected') await complete(actual.db as unknown as D1Database, attempts[i]);
+      for (let i = 0; i < settled.length; i++) if (settled[i].status === 'rejected') await complete(actual, attempts[i]);
     }
     expect(lost).toBe(true);
-    const order = (await actual.db.prepare('SELECT game_id FROM omok_games ORDER BY rowid').all<{ game_id: string }>()).results;
+    const order = (await actual.prepare('SELECT game_id FROM omok_games ORDER BY rowid').all<{ game_id: string }>()).results;
     expect(order).toHaveLength(12);
-    for (const row of order) await complete(oracle.db as unknown as D1Database, inputs.find((r) => r.gameId === row.game_id)!);
-    expect(await snapshot(actual.db as unknown as D1Database)).toEqual(await snapshot(oracle.db as unknown as D1Database));
-    for (const result of inputs.reverse()) expect(await complete(actual.db as unknown as D1Database, result)).toEqual([]);
-    expect(await snapshot(actual.db as unknown as D1Database)).toEqual(await snapshot(oracle.db as unknown as D1Database));
+    for (const row of order) await complete(oracle, inputs.find((r) => r.gameId === row.game_id)!);
+    expect(await snapshot(actual)).toEqual(await snapshot(oracle));
+    for (const result of inputs.reverse()) expect(await complete(actual, result)).toEqual([]);
+    expect(await snapshot(actual)).toEqual(await snapshot(oracle));
   }, 30000);
 });
