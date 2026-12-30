@@ -118,8 +118,8 @@ for (const mode of ['classic', '25d']) {
 
 async function touchCard(page, card, tapOnly = false, hold = false) {
   await card.scrollIntoViewIfNeeded();
-  await card.evaluate(el => Promise.all(el.closest('.card-hand').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {}))));
-  const p = await card.evaluate(el => {
+  const p = await card.evaluate(async el => {
+    await Promise.all(el.closest('.card-hand').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})));
     for (const glyph of el.querySelectorAll('.card-corner > span')) {
       const r = glyph.getBoundingClientRect(); const p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       if (document.elementFromPoint(p.x, p.y)?.closest('.hand-card') === el) return p;
@@ -128,8 +128,13 @@ async function touchCard(page, card, tapOnly = false, hold = false) {
   });
   const session = await page.context().newCDPSession(page);
   await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...p, id: 1 }] });
-  if (!tapOnly) for (const target of dragPoints(p, await tablePoint(page))) {
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...target, id: 1 }] });
+  if (!tapOnly) {
+    // Send every point in order on this CDP session. Wait for the first move
+    // to initiate the drag, then await all remaining acknowledgements before release.
+    const [first, ...rest] = dragPoints(p, await tablePoint(page));
+    const move = target => session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ ...target, id: 1 }] });
+    await move(first);
+    await Promise.all(rest.map(move));
   }
   if (hold) return session;
   await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
@@ -197,32 +202,42 @@ for (const mode of ['classic', '25d']) {
       await expect(clients[3].page.locator('#play-hand .hand-card')).toHaveCount(13);
       expect(await watch.page.evaluate(() => playCards.every((card, i) => card === document.querySelectorAll('#play-hand .hand-card')[i]))).toBe(true);
       // Input outside the current turn cannot emit a play.
-      const initialTurn = (await state()).turn;
-      const idle = bySeat[(initialTurn + 1) % 4];
+      let next = await state();
+      const idle = bySeat[(next.turn + 1) % 4];
       await idle.page.locator('#play-hand .hand-card').first().focus(); await idle.page.keyboard.press('Enter');
       expect(await idle.page.evaluate(() => playFrames.length)).toBe(0);
       const plays = new Map(clients.map(c => [c, 0]));
       let moveCount = 0;
       let illegalGuardChecks = 0;
       for (let move = 0; move < 52; move++) {
-        if ((await state()).phase === 'gameover') break;
+        if (next.phase === 'gameover') break;
         await expect.poll(async () => {
-          const s = await state(); return s.phase === 'play';
+          if (next.phase !== 'play') next = await state();
+          return next.phase === 'play';
         }, { timeout: 12000 }).toBe(true);
-        const s = await state(); const c = bySeat[s.turn];
-        await expect.poll(() => c.page.evaluate(() => gameState.turn === gameState.mySeat && !awaitingGameState)).toBe(true);
+        const s = next;
+        const c = bySeat[s.turn];
+        let hand;
+        await expect.poll(async () => {
+          hand = await c.page.evaluate(() => ({
+            ready: gameState.turn === gameState.mySeat && !awaitingGameState,
+            size: document.querySelectorAll('#play-hand .hand-card').length,
+            hasIllegal: !!document.querySelector('#play-hand .hand-card.disabled'),
+            sent: playFrames.length,
+          }));
+          return hand.ready;
+        }).toBe(true);
         const card = c.page.locator('#play-hand .hand-card:not(.disabled)').first();
-        const oldHand = await c.page.locator('#play-hand .hand-card').count();
-        const illegal = c.page.locator('#play-hand .hand-card.disabled').first();
-        if (await illegal.count()) {
-          const before = await c.page.evaluate(() => playFrames.length);
+        if (hand.hasIllegal) {
+          const illegal = c.page.locator('#play-hand .hand-card.disabled').first();
+          const before = hand.sent;
           await illegal.focus(); await c.page.keyboard.press('Enter');
           expect(await c.page.evaluate(() => playFrames.length)).toBe(before);
           illegalGuardChecks++;
         }
         if (c.mobile) {
           if (move < 4) {
-            const sent = await c.page.evaluate(() => playFrames.length);
+            const sent = hand.sent;
             await touchCard(c.page, card, true);
             expect(await c.page.evaluate(() => playFrames.length)).toBe(sent);
           }
@@ -231,22 +246,31 @@ for (const mode of ['classic', '25d']) {
           // Use actual mouse input throughout the multiplayer desktop game;
           // keyboard legality and navigation are covered independently.
           await c.page.locator('#play-hand').scrollIntoViewIfNeeded();
-          const corner = () => card.evaluate(el => {
+          const corner = (hovered = false) => card.evaluate(async (el, hovered) => {
+            if (hovered) {
+              await Promise.all(el.closest('.card-hand').getAnimations({ subtree: true }).map(a => a.finished.catch(() => {})));
+              // Hover may change the click target. Compare surviving nodes after the ack.
+              window.handCardsBeforePlay = [...document.querySelectorAll('#play-hand .hand-card')];
+            }
             for (const glyph of el.querySelectorAll('.card-corner > span')) {
               const r = glyph.getBoundingClientRect(); const p = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
               if (document.elementFromPoint(p.x, p.y)?.closest('.hand-card') === el) return p;
             }
             throw new Error('No exposed mouse card corner');
-          });
+          }, hovered);
           const p = await corner(); await c.page.mouse.move(p.x, p.y);
-          await c.page.locator('#play-hand').evaluate(el => Promise.all(el.getAnimations({ subtree: true }).map(a => a.finished.catch(() => {}))));
-          const click = await corner();
-          // Hover can change as the pointer moves to the click position. Record
-          // every node and exclude the card actually played after the ack.
-          await c.page.evaluate(() => { window.handCardsBeforePlay = [...document.querySelectorAll('#play-hand .hand-card')]; });
+          const click = await corner(true);
           await c.page.mouse.click(click.x, click.y);
         }
-        await expect.poll(() => c.page.evaluate(() => Object.values(gameState.hand).flat().length)).toBe(oldHand - 1);
+        // Take the next turn from the same authoritative state that acknowledged
+        // this play. A different tab may still be looking at the previous turn.
+        await expect.poll(async () => {
+          next = await c.page.evaluate(() => ({
+            phase: gameState.phase, turn: gameState.turn, gameId: gameState.gameId,
+            size: Object.values(gameState.hand).flat().length,
+          }));
+          return next.size;
+        }).toBe(hand.size - 1);
         if (!c.mobile) {
           expect(await c.page.evaluate(() => {
             const played = playFrames.at(-1).card;
@@ -279,6 +303,8 @@ for (const mode of ['classic', '25d']) {
       await expect(clients[2].page.locator('#gameover-chat-log .chat-msg')).toHaveCount(2);
       expect(await clients[2].page.evaluate(() => gameState.gameId)).toBe(resultGameId);
       console.log(JSON.stringify({ liveGame: mode, acceptedCards: moveCount, completedTricks: moveCount / 4, illegalGuardChecks }));
-    } finally { for (const c of clients) await c.context.close(); }
+    } finally {
+      await Promise.all(clients.map(c => c.context.close()));
+    }
   });
 }

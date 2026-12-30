@@ -245,11 +245,18 @@ for (const { viewport, reducedMotion } of [
     const { host, guest } = await roomWithPlayers(browser, viewport);
     try {
       await Promise.all([host, guest].map(client => client.page.emulateMedia({ reducedMotion })));
-      // Latch the brief settled state: Playwright's default backoff can skip a
-      // 500ms hold entirely, even when the animation rendered correctly.
+      // Observe from the start. Checking both clients before sampling can
+      // miss the alternating picks as well as the final 500ms hold.
       await host.page.evaluate(() => {
         window.observedOpeningSeats = [];
+        window.openingPicks = new Set();
+        window.maxOpeningPicks = 0;
         new MutationObserver(() => {
+          const picks = document.querySelectorAll('.opening-pick');
+          window.maxOpeningPicks = Math.max(window.maxOpeningPicks, picks.length);
+          if (picks.length === 1 && !picks[0].classList.contains('opening-settled')) {
+            window.openingPicks.add(Number(picks[0].dataset.seat));
+          }
           const plate = document.querySelector('.opening-settled');
           if (plate) window.observedOpeningSeats.push(Number(plate.dataset.seat));
         }).observe(document.querySelector('#c4-players'), { subtree: true, attributes: true, childList: true, attributeFilter: ['class'] });
@@ -267,12 +274,8 @@ for (const { viewport, reducedMotion } of [
         await expect(host.page.locator('.opening-settled')).toHaveAttribute('data-seat', String(opener));
         await expect(host.page.locator('#c4-turn')).toContainText(/go(es)? first/);
       } else {
-        const seen = new Set();
-        await expect.poll(async () => {
-          const seat = await host.page.locator('.opening-pick').getAttribute('data-seat');
-          seen.add(seat);
-          return seen.size;
-        }, { intervals: [50, 50, 50], timeout: 1200 }).toBe(2);
+        await expect.poll(() => host.page.evaluate(() => [...window.openingPicks].sort()),
+          { intervals: [50, 50, 50], timeout: 1200 }).toEqual([0, 1]);
       }
       // Reloading one player broadcasts presence to the other. Neither may reroll
       // the opener or restart the server's reveal window.
@@ -285,6 +288,7 @@ for (const { viewport, reducedMotion } of [
       await expectContained(host.page, ['.c4-players', '.c4-plate', '.c4-frame']);
       await expect(host.page.locator('#c4-game')).not.toHaveClass(/opening/);
       await expect(guest.page.locator('#c4-game')).not.toHaveClass(/opening/);
+      expect(await host.page.evaluate(() => window.maxOpeningPicks)).toBe(1);
       await expect(host.page.locator('.c4-plate.active')).toHaveAttribute('data-seat', String(opener));
       const [first, second] = opener === 0 ? [host, guest] : [guest, host];
       await expect(first.page.locator('.c4-drop:enabled')).toHaveCount(7);
@@ -305,13 +309,18 @@ for (const mode of ['muted', 'enabled', 'mute during shuffle']) {
     try {
       await host.page.evaluate(() => {
         window.openingAudio = { shuffle: 0, tones: 0 };
+        window.observedShuffleBeats = [];
         const Context = window.AudioContext || window.webkitAudioContext;
         for (const [factory, counter] of [['createBufferSource', 'shuffle'], ['createOscillator', 'tones']]) {
           const original = Context.prototype[factory];
           Context.prototype[factory] = function (...args) {
             const source = original.apply(this, args);
             const start = source.start.bind(source);
-            source.start = (...args) => { window.openingAudio[counter]++; return start(...args); };
+            source.start = (...args) => {
+              if (counter === 'shuffle') window.observedShuffleBeats.push(openingReveal.lastBeat);
+              window.openingAudio[counter]++;
+              return start(...args);
+            };
             return source;
           };
         }
@@ -324,9 +333,18 @@ for (const mode of ['muted', 'enabled', 'mute during shuffle']) {
       if (mode !== 'muted') {
         await expect.poll(() => host.page.evaluate(() => window.openingAudio.shuffle)).toBeGreaterThan(0);
         const duplicates = await host.page.evaluate(() => {
-          const before = window.openingAudio.shuffle;
-          for (let i = 0; i < 5; i++) renderPlayers(view.game);
-          return window.openingAudio.shuffle - before;
+          // The next beat can become due between the timer and this callback.
+          // Synchronize once, then render five more times at that exact instant.
+          const instant = performance.now();
+          performance.now = () => instant;
+          try {
+            renderPlayers(view.game);
+            const before = window.openingAudio.shuffle;
+            for (let i = 0; i < 5; i++) renderPlayers(view.game);
+            return window.openingAudio.shuffle - before;
+          } finally {
+            delete performance.now;
+          }
         });
         expect(duplicates).toBe(0);
       }
@@ -338,6 +356,8 @@ for (const mode of ['muted', 'enabled', 'mute during shuffle']) {
       }
       await expect(host.page.locator('#c4-game')).not.toHaveClass(/opening/);
       const audio = await host.page.evaluate(() => window.openingAudio);
+      const beats = await host.page.evaluate(() => window.observedShuffleBeats);
+      expect(new Set(beats).size).toBe(audio.shuffle);
       if (mode === 'muted') expect(audio).toEqual({ shuffle: 0, tones: 0 });
       else if (mode === 'mute during shuffle') expect(audio).toEqual(mutedAt);
       else {

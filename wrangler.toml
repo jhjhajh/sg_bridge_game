@@ -79,11 +79,20 @@ tag = "v8"
 new_sqlite_classes = ["SixNimmtRoom"]
 
 [[durable_objects.bindings]]
+name = "SLOWLEAK_ROOM"
+class_name = "SlowLeakRoom"
+
+[[migrations]]
+tag = "v9"
+new_sqlite_classes = ["SlowLeakRoom"]
+
+[[durable_objects.bindings]]
 name = "MAHJONG_ROOM"
 class_name = "MahjongRoom"
 
 [[migrations]]
-# Leave v9 and v10 available for Slow Leak and Ink & Alibi.
+# v10 is skipped on purpose. Append new classes below with v12 or later:
+# a tag placed before one that is already deployed never runs.
 tag = "v11"
 new_sqlite_classes = ["MahjongRoom"]
 

@@ -16,6 +16,7 @@ vi.mock('../src/wordagents/room', () => ({ WordAgentsRoom: class {} }));
 vi.mock('../src/flip7/room', () => ({ Flip7Room: class {} }));
 vi.mock('../src/mahjong/room', () => ({ MahjongRoom: class {} }));
 vi.mock('../src/sixnimmt/room', () => ({ SixNimmtRoom: class {} }));
+vi.mock('../src/slowleak/room', () => ({ SlowLeakRoom: class {} }));
 
 import worker from '../src/index';
 

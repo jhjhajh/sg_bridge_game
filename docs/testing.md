@@ -62,6 +62,8 @@ The final repeat is the hand-layout suite, not every browser test in 2.5D.
 | Shuffles | `tests/secure-shuffle.test.ts`: Regicide, Tai Di, 6 nimmt! and Flip 7 shuffle with the cryptographic generator and never `Math.random`; real Regicide and Tai Di rooms in local workerd deal differently even when saved with the same old 32-bit state, and identically only when a dev/test seed is pinned |
 | Tai Di table UX | `tests/ui/taidi-ux.pw.js`: Hint cycles every legal answer weakest-first (five-card leads first) and a hand that cannot answer is told to pass; rank/suit sort persists; slide-to-select picks and drops cards; a play lined up while waiting survives to your turn; the log is a phone sheet / desktop column; results show each loser's remaining cards; at 360×640, 390×844, 844×390, 820×1180 and 1366×900 the felt never overlaps the hand dock, nothing scrolls sideways and all 17 card indices stay tappable. `tests/taidi-view.test.ts` checks other hands stay hidden during play and are revealed only once the game is over |
 | Regicide live E2E | Hub links and legacy Bridge redirects; shared leaderboard entry points; dev login and seat authorization; seeded complete 1–4-player UI games with animations running; exact rule scenarios and their forecasts (real heal/draw counts, immunity, exact/fatal outcomes), named yield blocks, styled leave confirmation, desktop keys, reduced motion, spectators (signed-out link visitors watching the lobby or a running game, the 👁 count players see, sign-in back to the room, no auto-seat after a watched game until "Take a Seat"), reloads, results/ratings and stats filters |
+| Slow Leak rules and room | `tests/slowleak-engine.test.ts`: which pipes fit, water, when cracked pipes burst, wells, every tool, refills and the last lap, points, what each viewer may see, an even deal, and whole shifts played out from the legal moves. `tests/slowleak-room.test.ts` runs the real room in workerd: seats, host and removal, per-player frames, one move per turn from the right player on the board they saw, pointing and telling without spoiling a turn, points banked once, skipping, ending early, idle clean-up, reconnect and cold restart. Only a test subclass can read or replace stored state; the shipped room has no such door |
+| Slow Leak browser | `tests/ui/slowleak-ui.pw.js` uses a fake socket fed with views from the real engine: placing, turning and planning pipes, late or stale states, keyboard and dialogs, every tool, binning, telling and pointing, **Hide role** compared in words and pixels with a crew member's screen, new shifts that reuse ids, results, skipping, reconnect, takeover and missing rooms, watchers, reduced motion, and layouts from 320×568 to 1366×650 with 4 and 10 players. `tests/ui/slowleak-live.pw.js` uses a real local Worker with three signed-in players (one on an emulated touch phone) and a signed-out guest: hub tile to room, invite link, typed code and sign-in from the lobby; turns seen on every site; every raw frame of a shift checked against the account and role of whoever received it, so that no crew member or guest is sent roles, cracks, the deck, the spring or another player's view; reload and second-tab takeover; a whole shift to its results; points carried into the next shift and through an early end |
 | Telegram local integration | Actual local webhook with captured outbound Bot API calls: `/newgame` choices/callbacks, acknowledgement before same-group room creation, unsupported/private selection rejection, faked commands, typed shortcuts, command registration, membership, lobby/start/result posts and separate group boards. No calls reach Telegram. |
 | Missing Tai Di schema | `0012_taidi.sql` deliberately skipped: gameplay still finishes, Tai Di board/stats stay empty and Bridge remains available |
 | Missing Regicide schema | `0011_regicide.sql` deliberately skipped: gameplay still finishes, Regicide board/stats stay empty and Bridge room creation/bot board remain available |
@@ -83,7 +85,8 @@ E2E substitutes unrelated auth/leaderboard HTTP requests, not gameplay or
 chat frames. Identity and Regicide suites exercise their actual local auth
 endpoints with synthetic credentials. `tests/ui/regicide-capture.cjs`
 regenerates the Regicide review screenshots and clips; it is not part of any
-suite, and its images are not test results.
+suite, and its images are not test results. The same goes for
+`tests/ui/slowleak-capture.cjs`, which shows Slow Leak positions from fixed deals.
 
 For Telegram chooser changes, keep captured-webhook regressions for
 `/newgame`'s inline Bridge/Regicide/Tai Di choices, callback validation and room
@@ -119,6 +122,7 @@ the `newgame`/`leaderboard`/`help` command menu. Static hub tiles and the typed
 | 4247 | Omok review: isolated leaderboard timing and real production-like auth/debug gates |
 | 4250 | Word Agents live rounds, marks, reconnect, rematch and second-tab takeover |
 | 4252 | Word Agents screenshot capture (`tests/ui/wordagents-capture.cjs`, not a suite) |
+| 4266 | Slow Leak live rooms, turns, takeover, results and next shift |
 
 Keep these ports free and run one suite at a time. `tests/ui/live-worker.cjs`
 bundles the current checked-out Worker and assets, binds both room classes,
@@ -137,6 +141,8 @@ npm run test:e2e
 npm run test:ui
 PLAYWRIGHT_CHANNEL=chrome npm run test:connect4:smoke
 npm run test:connect4:chaos
+npm run test:slowleak
+PLAYWRIGHT_CHANNEL=chrome npm run test:slowleak:ui
 ```
 
 The Connect 4 chaos command is deterministic, local-only fault injection, not a
@@ -148,7 +154,7 @@ independent passes and attach the output. Accessibility-tree checks are not a
 substitute for manual screen-reader use; physical phones, Safari and real
 assistive technology remain release verification gaps until tested explicitly.
 
-`test:e2e` selects the live game/chat/identity/creator/Regicide/Tai Di/Connect 4/Telegram suites
+`test:e2e` selects the live game/chat/identity/creator/Regicide/Tai Di/Connect 4/Slow Leak/Telegram suites
 plus related input checks; `test:ui` runs all Playwright files. Neither replaces
 the complete PR runner. Add focused rule/persistence checks alongside E2E for
 the affected game and shared paths. A new room class must also be registered

@@ -21,7 +21,8 @@ function blocks(file: string): [string, string][] {
 }
 
 let harness: Awaited<ReturnType<typeof createBridgeHarness>>;
-beforeAll(async () => {
+let setup: Promise<void>;
+async function seedHarness() {
   harness = await createBridgeHarness();
   const snapshot: RatingSnapshot = {
     gameId: 'game-fixture', capturedAt: 0, seasonId: 1,
@@ -31,8 +32,17 @@ beforeAll(async () => {
   c.legacy = (await persistRatedResult(harness.db, c)).elo;
   await persistGameLog(harness.db, c);
   await persistShadow(harness.db, c);
+}
+
+beforeAll(() => {
+  setup = seedHarness();
+  return setup;
 });
-afterAll(async () => harness?.stop());
+afterAll(async () => {
+  // A timed-out beforeAll may still be creating the harness or writing the hand.
+  try { await setup; }
+  finally { await harness?.stop(); }
+});
 
 describe('documented Bridge rating queries', () => {
   it.each(blocks('docs/bridge-rating-queries.sql'))('%s runs and is read-only', async (_name, statement) => {

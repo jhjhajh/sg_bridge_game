@@ -97,6 +97,7 @@ Open the localhost URL printed by Wrangler (normally port 8787):
 | `/taidi/?view=stats` | Tai Di statistics |
 | `/omok/` | Omok home, practice and multiplayer rooms |
 | `/omok/?view=stats` | Separate Omok statistics |
+| `/slowleak/` | Slow Leak home and rooms (three players needed to start) |
 
 Create a room after signing in and open another browser context to join as
 a different player. Separate contexts avoid sharing `localStorage` identity.
@@ -117,6 +118,10 @@ and clean their own temporary storage rather than using production D1.
 A compatible browser must already be installed/configured; no test command
 installs one. Use [testing](testing.md) for ports, coverage boundaries and
 reporting. Do not run `npm run deploy` as a development or validation step.
+
+Slow Leak's pictures are rendered from `art/slowleak/` with Blender and packed
+with Python. Neither is needed to run, test or deploy the app; see
+[how the artwork is made](slowleak/README.md#artwork) before changing one.
 
 For a new mini app, follow the [extension checklist](architecture.md#adding-another-game)
 instead of moving Bridge's established files or copying its state machine.

@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#150f1d">
+  <title>Slow Leak · funCentral</title>
+  <meta name="description" content="Pipe water to the hidden spring before the tank runs dry, and work out who is cracking the pipes. A hidden-role game for 3–10 players on funCentral.">
+  <script src="/fc-host.js"></script>
+  <!-- /style.css is the funCentral design system; slowleak.css adds the dig site on top. -->
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/slowleak/slowleak.css?v=1">
+</head>
+<body class="sl-body">
+
+  <!-- Top bar (visible in a room) -->
+  <div id="top-bar" class="top-bar hidden">
+    <button id="tb-room" type="button" class="top-bar-room" aria-label="Copy invite link"></button>
+    <span id="tb-conn" class="sl-conn" role="status" aria-live="polite"></span>
+    <span id="tb-name" class="top-bar-name"></span>
+    <span id="tb-watchers" class="sl-watchers hidden"></span>
+    <button id="btn-sound" type="button" class="sl-icon-btn" aria-pressed="false" aria-label="Sound effects"></button>
+    <button id="btn-rules" type="button" class="sl-icon-btn" aria-label="How to play" title="How to play">?</button>
+    <button id="btn-results" type="button" class="sl-icon-btn hidden" aria-label="View results" title="View results">🏆</button>
+    <button id="btn-leave" type="button" class="btn-leave-global">Leave</button>
+  </div>
+
+  <div id="toasts" class="sl-toasts" role="status" aria-live="polite"></div>
+
+  <!-- Home -->
+  <div id="screen-home" class="screen active">
+    <div class="sl-home-wrap">
+      <div class="home-container sl-home">
+        <a href="/" class="fc-back-link">← funCentral</a>
+        <img class="sl-hero" src="/slowleak/art/hero.webp?v=1" width="1040" height="659" alt="">
+        <h1 class="sl-title"><img src="/slowleak/art/logo.webp?v=1" width="880" height="242" alt="Slow Leak"></h1>
+        <p class="sl-tagline">Pipe water to the hidden spring before the tank runs dry. Someone on your crew is hoping you don’t make it.</p>
+        <ul class="sl-facts" aria-label="At a glance">
+          <li>👥 3–10 players</li><li>🎭 Hidden roles</li><li>🤝 Casual · unrated</li>
+        </ul>
+
+        <p id="identity-status" class="subtitle" role="status" aria-live="polite">Checking sign-in…</p>
+
+        <div id="login-section" class="hidden">
+          <p class="subtitle">Sign in with Telegram to create or join a room. Anyone with an invite can watch.</p>
+          <div data-telegram id="telegram-widget-container"></div>
+          <div data-dev-login class="hidden sl-dev-login">
+            <div class="sl-dev-note">Localhost dev login (not available in production)</div>
+            <div class="form-group">
+              <label for="input-dev-name">Dev display name</label>
+              <input type="text" id="input-dev-name" placeholder="e.g. Alice" maxlength="30" autocomplete="off">
+            </div>
+            <button type="button" class="btn btn-secondary">Dev Login</button>
+          </div>
+        </div>
+
+        <div id="game-section" class="hidden">
+          <button id="btn-create" type="button" class="btn btn-primary">＋ Create a room</button>
+          <div class="divider"><span>or join with a code</span></div>
+          <form id="join-form" class="sl-join-row">
+            <input type="text" id="input-code" placeholder="CODE" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-label="Room code">
+            <button id="btn-join" type="submit" class="btn btn-secondary">Join</button>
+          </form>
+          <div id="auth-status" class="auth-status"></div>
+        </div>
+
+        <button id="btn-rules-home" type="button" class="btn btn-ghost sl-home-rules">📖 How to Play</button>
+      </div>
+
+      <aside class="sl-home-brief" aria-labelledby="brief-title">
+        <p class="sl-eyebrow">The job</p>
+        <h2 id="brief-title">How a shift works</h2>
+        <ol class="sl-steps">
+          <li data-art="mark-saboteur"><b>Get your role</b><span>Most of you are crew. One to three are saboteurs, and they know each other.</span></li>
+          <li data-art="pipe-tee-1"><b>Lay pipe, one card a turn</b><span>Work from the pump down to three wells. Only one is the spring; nobody knows which.</span></li>
+          <li data-art="burst"><b>Watch what bursts</b><span>One pipe in five is cracked, and only saboteurs can see which. It holds until water runs through it.</span></li>
+          <li data-art="pointer"><b>Point the finger</b><span>Beat the empty tank, and be pointing at a saboteur when the shift ends for a bonus point.</span></li>
+        </ol>
+        <p class="sl-brief-note">A burst pipe isn’t proof. Honest crew lay cracked pipes too, without knowing it.</p>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Lobby -->
+  <div id="screen-lobby" class="screen">
+    <div class="lobby-container sl-lobby">
+      <img class="sl-lobby-art" src="/slowleak/art/tile.webp?v=1" width="720" height="284" alt="">
+      <p class="sl-eyebrow">Site office</p>
+      <h2>Waiting for the crew</h2>
+      <button id="lobby-code-btn" type="button" class="room-code-display" aria-label="Copy invite link">
+        <span class="label">Room code</span>
+        <span id="lobby-code" class="code">----</span>
+        <span class="sl-code-hint">tap to copy invite</span>
+      </button>
+      <div class="lobby-invite-row">
+        <button id="btn-share" type="button" class="btn btn-secondary">Share Invite Link</button>
+      </div>
+      <h3 id="lobby-count" class="sl-label"></h3>
+      <div id="lobby-roster" class="sl-roster"></div>
+      <p id="lobby-roles" class="sl-lobby-roles"></p>
+      <p id="lobby-wait" class="status-text" role="status" aria-live="polite"></p>
+      <div id="lobby-login" class="sl-lobby-login"></div>
+      <div class="sl-stack">
+        <button id="btn-take-seat" type="button" class="btn btn-primary hidden">Join this room</button>
+        <button id="btn-start" type="button" class="btn btn-primary hidden">Start the shift</button>
+        <button id="btn-rules-lobby" type="button" class="btn btn-ghost">📖 How to Play</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Shift -->
+  <div id="screen-game" class="screen">
+    <div class="sl-game">
+      <div class="sl-main">
+        <header class="sl-status">
+          <div class="sl-status-text">
+            <h2 id="turn-text" class="sl-turn"></h2>
+            <p id="last-text" class="sl-last" role="status" aria-live="polite" aria-atomic="true"></p>
+          </div>
+          <button id="btn-role" type="button" class="sl-role-chip hidden" aria-pressed="false"></button>
+        </header>
+
+        <div id="crew" class="sl-crew" role="group" aria-label="Players on this shift"></div>
+
+        <section class="sl-site" aria-label="Dig site">
+          <div id="board" class="sl-board" role="group" aria-label="Dig site, columns A to G, rows 1 to 7" aria-describedby="board-help">
+            <div id="surface" class="sl-surface">
+              <div id="tank" class="sl-tank" role="img"><span class="sl-tank-window"><i class="sl-tank-water"></i><b id="tank-left"></b></span></div>
+              <p id="tank-note" class="sl-tank-note"></p>
+            </div>
+            <canvas id="site" class="sl-canvas" aria-hidden="true"></canvas>
+          </div>
+          <p id="board-help" class="sl-sr">Arrow keys move between squares. With a pipe card chosen, Enter places it and Enter again, or R, turns it.</p>
+        </section>
+
+        <section id="dock" class="sl-dock" aria-label="Your cards">
+          <p id="dock-hint" class="sl-hint" role="status" aria-live="polite"></p>
+          <div id="hand" class="sl-hand" role="group" aria-label="Your hand"></div>
+          <div id="dock-actions" class="sl-actions">
+            <button id="btn-turn" type="button" class="btn btn-secondary hidden">⟳ Turn</button>
+            <button id="btn-play" type="button" class="btn btn-primary hidden"></button>
+            <button id="btn-remove" type="button" class="btn btn-secondary hidden">Take it out</button>
+            <button id="btn-bin" type="button" class="btn btn-ghost hidden">Bin cards…</button>
+            <button id="btn-skip" type="button" class="btn btn-secondary hidden"></button>
+            <button id="btn-dock-results" type="button" class="btn btn-primary hidden">View results</button>
+            <button id="btn-dock-seat" type="button" class="btn btn-secondary hidden">Take a seat</button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="sl-side">
+        <section class="sl-panel">
+          <h3 class="sl-label">What you know</h3>
+          <div id="know" class="sl-know"></div>
+        </section>
+        <section class="sl-panel">
+          <h3 class="sl-label">Site log</h3>
+          <ol id="log" class="sl-log" tabindex="0" aria-label="Site log, newest first"></ol>
+        </section>
+        <button id="btn-abandon" type="button" class="btn btn-ghost sl-abandon hidden">End shift for everyone</button>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Reconnect -->
+  <div id="overlay-reconnect" class="overlay hidden">
+    <div class="overlay-content">
+      <div class="spinner"></div>
+      <p id="reconnect-message" role="status">Reconnecting…</p>
+      <div class="sl-stack">
+        <button id="btn-reconnect" type="button" class="btn btn-primary hidden">Use this tab</button>
+        <button id="btn-reconnect-home" type="button" class="btn btn-ghost hidden">Back to home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Role reveal -->
+  <div id="modal-role" class="overlay sl-modal hidden" role="dialog" aria-modal="true" aria-labelledby="role-title">
+    <div class="lobby-container sl-box sl-role-box">
+      <p class="sl-eyebrow">For your eyes only</p>
+      <img id="role-art" class="sl-role-art" alt="">
+      <h2 id="role-title"></h2>
+      <p id="role-goal" class="sl-role-goal"></p>
+      <ul id="role-tips" class="sl-role-tips"></ul>
+      <button id="btn-role-ok" type="button" class="btn btn-primary">Got it</button>
+    </div>
+  </div>
+
+  <!-- What a dowsing rod or badge check showed -->
+  <div id="modal-peek" class="overlay sl-modal hidden" role="dialog" aria-modal="true" aria-labelledby="peek-title" aria-describedby="peek-body">
+    <div class="lobby-container sl-box">
+      <p class="sl-eyebrow">Only you can see this</p>
+      <div id="peek-art" class="sl-peek-art" aria-hidden="true"></div>
+      <h2 id="peek-title"></h2>
+      <p id="peek-body" class="subtitle"></p>
+      <div class="sl-stack">
+        <button id="btn-say-good" type="button" class="btn btn-secondary"></button>
+        <button id="btn-say-bad" type="button" class="btn btn-secondary"></button>
+        <button id="btn-say-later" type="button" class="btn btn-ghost">Keep it to myself</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- One player -->
+  <div id="modal-member" class="overlay sl-modal hidden" role="dialog" aria-modal="true" aria-labelledby="member-title">
+    <div class="lobby-container sl-box">
+      <button type="button" class="kick-btn sl-close" data-close aria-label="Close">✕</button>
+      <div id="member-art" class="sl-avatar sl-member-art" aria-hidden="true"></div>
+      <h2 id="member-title"></h2>
+      <ul id="member-facts" class="sl-facts-list"></ul>
+      <div class="sl-stack">
+        <button id="btn-point" type="button" class="btn btn-primary hidden"></button>
+        <p id="member-note" class="sl-fine"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="modal-over" class="overlay sl-modal hidden" role="dialog" aria-modal="true" aria-labelledby="over-title">
+    <div class="gameover-container sl-box sl-over">
+      <img id="over-art" class="sl-over-art" width="960" height="394" alt="">
+      <h2 id="over-title"></h2>
+      <p id="over-sub" class="subtitle"></p>
+      <ul id="over-results" class="sl-results"></ul>
+      <div id="over-fibs" class="sl-fibs"></div>
+      <div class="gameover-actions sl-stack">
+        <button id="btn-again" type="button" class="btn btn-primary">Next shift</button>
+        <button id="btn-to-lobby" type="button" class="btn btn-secondary">Back to lobby</button>
+        <p id="over-wait" class="status-text"></p>
+        <button id="btn-over-seat" type="button" class="btn btn-secondary">Take a seat</button>
+        <button id="btn-over-close" type="button" class="btn btn-ghost">Look over the site</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Confirm -->
+  <div id="modal-confirm" class="overlay sl-modal hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-body">
+    <div class="lobby-container sl-box">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-body" class="subtitle"></p>
+      <div class="sl-confirm-actions">
+        <button id="confirm-cancel" type="button" class="btn btn-secondary">Cancel</button>
+        <button id="confirm-ok" type="button" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Rules -->
+  <div id="modal-rules" class="overlay sl-modal hidden" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+    <div class="lobby-container sl-box sl-rules">
+      <button type="button" class="kick-btn sl-close" data-close aria-label="Close">✕</button>
+      <h2 id="rules-title">How to Play</h2>
+      <p>You’re a dig crew piping water down to <b>three wells</b>. One is the <b>spring</b>; the other two are dry. <b>Crew win</b> the moment water reaches the spring. <b>Saboteurs win</b> if the tank, which is also the deck, runs out first.</p>
+      <div id="rules-wells" class="sl-figures"></div>
+
+      <h3>Who’s who</h3>
+      <p>Roles are secret. There is 1 saboteur with 3–4 players, 2 with 5–7 and 3 with 8–10. Saboteurs know each other.</p>
+
+      <h3>Your turn: do one thing</h3>
+      <ul>
+        <li><b>Lay a pipe</b> so it joins pipe that already holds water. Turn it any way you like, but every side that touches another pipe must match. You can’t cover anything.</li>
+        <li><b>Use a tool</b> on a player, a pipe or a well.</li>
+        <li><b>Bin one or two cards</b>, face down.</li>
+      </ul>
+      <p>Then you refill to five cards. When the last card leaves the tank, everyone gets one more turn.</p>
+
+      <h3>Cracked pipes</h3>
+      <p><b>One pipe in five is cracked, and only saboteurs can see which.</b> A cracked pipe looks fine until water has somewhere to go beyond it. Then it bursts, and becomes a dead end until someone fixes it. Crew can’t spot cracks in their own hand, so a burst is suspicious but never proof.</p>
+      <div id="rules-cracks" class="sl-figures"></div>
+
+      <h3>Tools</h3>
+      <dl id="rules-tools" class="sl-rules-tools"></dl>
+
+      <h3>Talk, point and lie</h3>
+      <p>After a rod or a badge check you may tell the crew what you saw, once. It can be a lie: they only have your word for it. At any time, tap a player to <b>point at them</b>; everyone can see who you’re pointing at.</p>
+
+      <h3>Points</h3>
+      <ul>
+        <li>Crew win: <b>2 points</b> for each crew member.</li>
+        <li>Saboteurs win: <b>3 points</b> for each saboteur.</li>
+        <li>Crew pointing at a saboteur when the shift ends: <b>1 point</b>, win or lose.</li>
+      </ul>
+      <p>Points add up over the shifts you play in the room. Slow Leak is casual and unrated.</p>
+
+      <h3>Playing by keyboard</h3>
+      <p>Arrow keys move around the site. With a pipe chosen, Enter places it, and Enter again or R turns it. Esc puts the card back.</p>
+      <p class="sl-fine">An original funCentral game: its rules, cards and artwork were made for funCentral, in the spirit of classic hidden-traitor games.</p>
+    </div>
+  </div>
+
+  <script src="/fc-auth.js"></script>
+  <script src="/slowleak/sheet.js?v=1"></script>
+  <script src="/slowleak/art.js?v=1"></script>
+  <script src="/slowleak/site.js?v=1"></script>
+  <script src="/slowleak/slowleak.js?v=1"></script>
+</body>
+</html>
