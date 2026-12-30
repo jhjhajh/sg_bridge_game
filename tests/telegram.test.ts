@@ -18,6 +18,8 @@ describe('parseUpdate', () => {
     ['/newomok', 'newomok'],
     ['/NewFlip7@funCentral_bot', 'newflip7'],
     ['/newflip7game', 'newflip7'],
+    ['/NewSlowLeak@funCentral_bot', 'newslowleak'],
+    ['/newslowleakgame', 'newslowleak'],
     ['/newomokgame', 'newomok'],
     ['/NewOmok@funCentral_bot', 'newomok'],
     ['/NewTaiDi@funCentral_bot', 'newtaidi'],
@@ -125,6 +127,11 @@ describe('Telegram game selection', () => {
   it('includes the Flip 7 multiplayer route in the catalog and handles its chooser button', () => {
     expect(GAME_CATALOG).toContainEqual(expect.objectContaining({ id: 'flip7', path: '/flip7/', players: '3–12 players' }));
     expect(parseGameSelection(selection('newgame:flip7'))?.command?.command).toBe('newflip7');
+  });
+
+  it('includes the Slow Leak route in the catalog and handles its chooser button', () => {
+    expect(GAME_CATALOG).toContainEqual(expect.objectContaining({ id: 'slowleak', path: '/slowleak/', players: '3–10 players' }));
+    expect(parseGameSelection(selection('newgame:slowleak'))?.command?.command).toBe('newslowleak');
   });
 
   it.each(GAME_CATALOG)('routes the $id button using the clicker and original chat', (game) => {

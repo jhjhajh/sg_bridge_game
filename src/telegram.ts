@@ -98,6 +98,8 @@ const ALIASES: Record<string, CommandName> = {
   newomokgame: 'newomok',
   newflip7: 'newflip7',
   newflip7game: 'newflip7',
+  newslowleak: 'newslowleak',
+  newslowleakgame: 'newslowleak',
   leaderboard: 'leaderboard',
   help: 'help',
   start: 'help',

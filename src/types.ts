@@ -148,6 +148,7 @@ export interface Env {
   WORDAGENTS_AEO_DECK?: string;
   WORDAGENTS_TEAM_IDS?: string;
   FLIP7_ROOM: DurableObjectNamespace;
+  SLOWLEAK_ROOM: DurableObjectNamespace;
   DB: D1Database;
   JWT_SECRET: string;
   TELEGRAM_BOT_TOKEN: string;

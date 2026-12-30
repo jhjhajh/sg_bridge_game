@@ -8,6 +8,7 @@ export const GAME_CATALOG = [
   { id: 'sixnimmt', name: '6 nimmt!', path: '/sixnimmt/', telegramCommand: 'newsixnimmt', players: '2–10 players', emoji: '🐂' },
   { id: 'wordagents', name: 'Word Agents', path: '/wordagents/', telegramCommand: 'newwordagents', players: '4–12 players', emoji: '🕵️' },
   { id: 'flip7', name: 'Flip 7', path: '/flip7/', telegramCommand: 'newflip7', players: '3–12 players', emoji: '🎲' },
+  { id: 'slowleak', name: 'Slow Leak', path: '/slowleak/', telegramCommand: 'newslowleak', players: '3–10 players', emoji: '💧' },
 ] as const;
 
 export type GameId = typeof GAME_CATALOG[number]['id'];

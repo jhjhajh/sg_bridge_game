@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-**funCentral** — a multiplayer card-game hub on Cloudflare Workers, with Durable Objects for authoritative rooms/WebSockets, D1 for profiles/history/statistics, and a vanilla JavaScript frontend. Floating Bridge is the original four-player game; Regicide is cooperative for 1–4 players; Tai Di (Big Two) is a 2–4 player shedding game.
+**funCentral** — a multiplayer card-game hub on Cloudflare Workers, with Durable Objects for authoritative rooms/WebSockets, D1 for profiles/history/statistics, and a vanilla JavaScript frontend. Floating Bridge is the original four-player game; Regicide is cooperative for 1–4 players; Tai Di (Big Two) is a 2–4 player shedding game; Slow Leak is a casual hidden-role game for 3–10.
 
 **Brand name:** always write **funCentral** — one word, lower-case `f`, capital `C` — in UI text, page titles, bot messages and docs (never "Fun Central"/"FunCentral"), including at the start of a sentence. Hostnames stay lowercase (`funcentral.vocs.io`); code identifiers (`FunAuth`, `fc-*.js`) are not branding.
 
@@ -22,6 +22,7 @@ Current guides: [architecture / adding a game](docs/architecture.md),
 | `/bridge/` | `static/bridge/index.html` + root `static/app.js`, `hand.js`, `style.css`, `view.*` | `GameRoom` DO (`GAME_ROOM`), `/api/create`, `/api/ws`, … |
 | `/regicide/` | `static/regicide/{index.html,regicide.js,regicide.css}` | `RegicideRoom` DO (`REGICIDE_ROOM`), `/api/regicide/create`, `/api/regicide/ws`, `/api/regicide/leaderboard` |
 | `/taidi/` | `static/taidi/{index.html,taidi.js,taidi.css}` | `TaiDiRoom` DO (`TAIDI_ROOM`), `/api/taidi/create`, `/api/taidi/ws`, `/api/taidi/leaderboard`, `/api/taidi/stats` |
+| `/slowleak/` | `static/slowleak/{index.html,slowleak.js,site.js,art.js,sheet.js,slowleak.css}` + `art/*.webp` | `SlowLeakRoom` DO (`SLOWLEAK_ROOM`), `/api/slowleak/create`, `/api/slowleak/ws` |
 
 - **Root `static/style.css` is the shared design system.** The hub and every app load `/style.css` and reuse its components (`.home-container`, `.lobby-container`, `.table` felt, `.seat-label`, `.game-info-bar`, `.card-hand.hand-fan`, `.card-mini`, `.btn*`); each app only adds its own small stylesheet on top.
 - Shared auth endpoints/profile and `localStorage.authToken` give both games one sign-in. Bridge retains its login flow in `static/app.js`; other clients use `static/fc-auth.js`. Dev login is local-only.
@@ -46,6 +47,14 @@ Current guides: [architecture / adding a game](docs/architecture.md),
 - **`engine.ts`** — pure Big Two rules. Suits ♦ ♣ ♥ ♠ low→high, ranks 3…K A 2. Plays: single, pair, triple, or 5-card (straight < flush < full house < four + 1 < straight flush); flush compares suit then rank; no wrap, so A-2-3-4-5 is not a straight. Pass never locks you out; the trick ends when everyone else has passed. 4p = 13 each; 3p = 17 each, last card exposed and taken by the 3♦ holder; 2p = 17 each, 18 unused. The 3♦ holder (lowest dealt card in 2p) opens and must include it. First to empty their hand wins; others place by fewest cards left (ties share).
 - **`room.ts`** — `TaiDiRoom` DO, 2–4 humans (`tg_` ids only; guests watch), no bots. Same durable rating outbox, 30-minute idle cleanup and `ALLOW_DEV_LOGIN`-gated `/api/taidi/debug/patch` + seeded create as Regicide. Ending a game early is not rated.
 - **Rating (`rating.ts`, `db.ts`, migration `0012_taidi.sql`):** separate pairwise Elo — each pair of players is scored 1 / 0.5 / 0 by place, deltas averaged over opponents, K = 32 for the first 30 games then 16. Tables `taidi_ratings`, `taidi_games`, `taidi_rating_history`, `taidi_group_stats`. Until they exist, Tai Di still plays with empty boards.
+
+### Slow Leak (`src/slowleak/`)
+Casual and unrated: no D1 tables, leaderboard or bots. Rules, table sizes, checks and the artwork pipeline: [docs/slowleak/README.md](docs/slowleak/README.md).
+- **`engine.ts`** — pure rules. `applyMove` returns a new game or throws a player-facing message, leaving the old one untouched. `settle` runs after every change to the site: bursts first, one at a time in the order the water reaches them (nearest the pump first), then wells. A cracked pipe that a nearer burst has cut off neither bursts nor gives itself away.
+- **Secrets:** `gameView(game, viewerId)` is the only projection a client receives. Roles go to their owner, cracks and partners to saboteurs only, the spring to nobody until its well opens (a rod only adds to its user's `intel`). The log is sent to everyone as stored, so never record a secret in an event. `placements` must never depend on `cracked`, because legal squares are sent to crew. Cards are numbered after the shuffle, so an id says nothing about the card.
+- **`room.ts`** — `SlowLeakRoom` DO, 3–10 seats (`tg_` ids only; guests watch). `lay`/`use`/`bin`/`skip` must match the current `gameId` and `revision`. `point` and `say` are "quiet": saved and broadcast without bumping `revision`, so they never spoil the turn someone is taking. Another seated player may skip a stalled turn after 120 s, or 30 s after its player dropped, counted from the drop so a refresh is safe. Points are stored only in the room and belong to a player for as long as it exists, so leaving, being removed or rejoining keeps them. The 30-minute clean-up alarm stays armed the whole time and only deletes a room nobody is connected to.
+- **No seed or debug endpoint ships**, unlike Regicide and Tai Di. Vitest reads and replaces state through a room subclass; browser fixtures (`tests/ui/slowleak-fixture.cjs`) project views with the real engine.
+- **Client:** `slowleak.js` shows the view and sends intents. `site.js` paints one canvas by comparing each scene with the last; the buttons above it are what players and screen readers use, so the canvas never takes input. `SHAPE` in `art.js` must match `SHAPE` in `engine.ts`. `sheet.js` and `static/slowleak/art/` come from `art/slowleak/pack.py`; do not edit them by hand.
 
 ## Commands
 
@@ -77,6 +86,7 @@ username is `funCentral_bot`. Production `ALLOW_DEV_LOGIN` must be absent.
 
 DO migrations retain `GAME_ROOM`/`GameRoom` at `v1` and add
 `REGICIDE_ROOM`/`RegicideRoom` at `v2` and `TAIDI_ROOM`/`TaiDiRoom` at `v3` automatically during deployment.
+Later games continue the series; the newest is `SLOWLEAK_ROOM`/`SlowLeakRoom` at `v9`.
 D1 SQL is a separate controlled step: inspect the remote schema/ledger and
 pending list first; never replay destructive `0006_stats_reset.sql`.
 See [deployment](docs/deployment.md) for the workflow and rollout checkpoint.
@@ -153,6 +163,7 @@ remain separately authored.
 | `/newbridge` | | Creates a Bridge room directly |
 | `/newregicide` | `/newregicidegame` | Creates a Regicide room directly |
 | `/newtaidi` | `/newtaidigame` | Creates a Tai Di room directly |
+| `/newslowleak` | `/newslowleakgame` | Creates a Slow Leak room directly |
 | `/leaderboard` | | Group board for all games (Bridge ELO, separate Regicide and Tai Di ratings) |
 | `/help` | `/start` | Lists the commands |
 

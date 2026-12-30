@@ -18,6 +18,7 @@ systems. [Development](development.md), [deployment](deployment.md) and
 | 6 nimmt! | `/sixnimmt/` → `static/sixnimmt/` | `SixNimmtRoom` via `SIXNIMMT_ROOM`; `/api/sixnimmt/*`; unrated, no game-specific D1 tables |
 | Flip 7 | `/flip7/` → `static/flip7/` | `Flip7Room` via `FLIP7_ROOM`; `/api/flip7/*`; unrated, no game-specific D1 tables |
 | Word Agents | `/wordagents/` → `static/wordagents/` | `WordAgentsRoom` via `WORDAGENTS_ROOM`; `/api/wordagents/*`; unrated, no D1 tables |
+| Slow Leak | `/slowleak/` → `static/slowleak/` | `SlowLeakRoom` via `SLOWLEAK_ROOM`; `/api/slowleak/*`; unrated, no D1 tables |
 | Shared services | Same-origin clients | Telegram auth, `/api/me`, `/api/config`, `/api/telegram`, shared users/groups in D1 |
 
 `src/index.ts` routes requests and exports the room classes. A room code names
@@ -58,6 +59,9 @@ src/
     engine.ts            Pure Connect 4 rules (7×6 board, 1v1)
     room.ts              Connect 4 room and durable completion outbox
     rating.ts, db.ts      Separate two-player-Elo rating/statistics persistence
+  slowleak/
+    engine.ts            Pure Slow Leak rules and the per-player view
+    room.ts              Slow Leak room (unrated, keeps its own points)
 static/
   index.html, hub.css    Hub tiles
   bridge/index.html     Bridge page
@@ -69,6 +73,8 @@ static/
   regicide/             Regicide page, client and game-specific styles
   taidi/                Tai Di page, client and game-specific styles
   connect4/             Connect 4 page, client and game-specific styles
+  slowleak/             Slow Leak page, client, canvas painter, styles and packed pictures
+art/slowleak/           Blender models and packer for Slow Leak's pictures (not deployed)
 migrations/             Ordered D1 schema/data migrations
 tests/                  Unit/runtime regressions and tests/ui browser suites
 ```
@@ -111,6 +117,8 @@ The Python files, `bot/`, `game/`, `requirements.txt`, Docker files and
   connected watchers' names from live sockets, and someone who arrived
   mid-game is not seated afterwards until they choose to. Bridge reveals partner
   identity publicly when the called card is played (and at game over).
+  Slow Leak also hides roles, cracked pipes and the spring from everyone who
+  should not know them; see [what each player is sent](slowleak/README.md#what-each-player-is-sent).
 
 ## Persistence and lifecycle
 
@@ -178,11 +186,16 @@ holds shared profiles/groups and persistent game statistics/history.
   cleanup rule, and missing Connect 4 tables leave boards/stats empty while
   gameplay and Bridge remain available.
 
+- Slow Leak keeps its points in the room only, for as long as the room exists.
+  It has no D1 tables, rating or leaderboard. Its 30-minute clean-up alarm
+  stays armed and only deletes a room nobody is connected to.
+
 D1 SQL migrations and Durable Object class migrations are separate. Existing
 bindings are `GAME_ROOM`/`GameRoom` (`v1`),
 `REGICIDE_ROOM`/`RegicideRoom` (`v2`),
 `TAIDI_ROOM`/`TaiDiRoom` (`v3`) and
-`CONNECT4_ROOM`/`Connect4Room` (`v4`), `OMOK_ROOM`/`OmokRoom` (`v5`) and `WORDAGENTS_ROOM`/`WordAgentsRoom` (`v6`). Keep those identities and add incremental
+`CONNECT4_ROOM`/`Connect4Room` (`v4`), `OMOK_ROOM`/`OmokRoom` (`v5`), `WORDAGENTS_ROOM`/`WordAgentsRoom` (`v6`),
+`FLIP7_ROOM`/`Flip7Room` (`v7`), `SIXNIMMT_ROOM`/`SixNimmtRoom` (`v8`) and `SLOWLEAK_ROOM`/`SlowLeakRoom` (`v9`). Keep those identities and add incremental
 migrations for future classes. See [deployment](deployment.md).
 
 ## Adding another game

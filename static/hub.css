@@ -213,3 +213,8 @@
 .sixnimmt-art span{display:grid;place-items:center;background:linear-gradient(155deg,#fffdf5,#e9e4d1);color:#933b50;border-radius:.5rem;width:2.4rem;height:3.4rem;box-shadow:0 .2rem .35rem #28061977;font:850 1.4rem var(--font)}
 .sixnimmt-art span:first-child{transform:rotate(-12deg)}
 .sixnimmt-art span:last-child{transform:rotate(12deg)}
+
+/* Slow Leak: a rendered view of the dig (art/slowleak/hero.py). */
+.tile-slowleak { --tile-accent: #1f93a9; --tile-accent-2: #8be6f2; }
+.tile-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 500ms cubic-bezier(.2, .8, .3, 1); }
+.game-tile:hover .tile-scene, .game-tile:focus-visible .tile-scene { transform: scale(1.05); }

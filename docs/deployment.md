@@ -222,6 +222,17 @@ would provide a same-class rollback target for a later game activation.
 Confirm an existing Bridge room survives the code-update window and can
 reconnect before calling the release complete.
 
+### Slow Leak (`v9` Durable Object, no SQL)
+
+Slow Leak adds the `SLOWLEAK_ROOM` binding and `SlowLeakRoom` class with an
+appended `v9` SQLite class migration, applied by the normal Workers Builds
+deployment. It is casual and unrated: there is **no D1 migration**, no secret
+or setting to add, and no change to existing tables, ratings or leaderboards.
+Verify the target has not already used `v9` before deploying; the rollback
+limits above apply to this class too. After rollout, start a shift with three
+players, confirm that only the saboteur sees cracked pipes and that a refresh
+keeps the seat, and pick Slow Leak from `/newgame` in a group.
+
 ### Tai Di migration (inspect current pending list)
 
 `0012_taidi.sql` creates four Tai Di tables (`taidi_ratings`, `taidi_games`,

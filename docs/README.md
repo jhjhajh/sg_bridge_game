@@ -15,6 +15,7 @@
 | [Omok review](omok-review.md) | Independent shared-path/security review, timing fixes and final validation |
 | [Word Agents](wordagents/README.md) | Team word-deduction rules, room authority, UI and release notes |
 | [Word Agents screenshots](wordagents/screenshots/QA.md) | Current desktop/phone captures from real local rounds and their limits |
+| [Slow Leak](slowleak/README.md) | Hidden-role rules, what each player is sent, room behaviour, canvas client and how the artwork is rendered |
 | [Contributor code notes](../CLAUDE.md) / [agent rules](../AGENTS.md) | Repository conventions and GitNexus requirements |
 
 The current application is the multi-game Worker, not the root archived

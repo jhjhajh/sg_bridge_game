@@ -78,6 +78,14 @@ class_name = "SixNimmtRoom"
 tag = "v8"
 new_sqlite_classes = ["SixNimmtRoom"]
 
+[[durable_objects.bindings]]
+name = "SLOWLEAK_ROOM"
+class_name = "SlowLeakRoom"
+
+[[migrations]]
+tag = "v9"
+new_sqlite_classes = ["SlowLeakRoom"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "sg-bridge-users"

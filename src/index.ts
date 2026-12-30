@@ -23,6 +23,7 @@ export { OmokRoom } from './omok/room';
 export { SixNimmtRoom } from './sixnimmt/room';
 export { WordAgentsRoom } from './wordagents/room';
 export { Flip7Room } from './flip7/room';
+export { SlowLeakRoom } from './slowleak/room';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -119,6 +120,18 @@ async function createSixNimmtRoom(env: Env): Promise<string | null> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const roomCode = generateRoomCode();
     const res = await env.SIXNIMMT_ROOM.getByName(roomCode).fetch(
+      new Request('https://internal/create', { method: 'POST', body: JSON.stringify({ roomCode }) }),
+    );
+    if (res.ok) return roomCode;
+  }
+  return null;
+}
+
+/** Creates a Slow Leak room (retrying on the rare code collision). Returns null if none could be allocated. */
+async function createSlowLeakRoom(env: Env): Promise<string | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const roomCode = generateRoomCode();
+    const res = await env.SLOWLEAK_ROOM.getByName(roomCode).fetch(
       new Request('https://internal/create', { method: 'POST', body: JSON.stringify({ roomCode }) }),
     );
     if (res.ok) return roomCode;
@@ -232,6 +245,13 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
       await sendMessage(token, cmd.chatId, roomCode
         ? `🎲 ${who} started Flip 7 (3–12 players)!\nJoin → ${origin}/flip7/#${roomCode}`
         : 'Could not start Flip 7. Please try again.');
+      return;
+    }
+    case 'newslowleak': {
+      const roomCode = await createSlowLeakRoom(env);
+      await sendMessage(token, cmd.chatId, roomCode
+        ? `💧 ${who} started Slow Leak (3–10 players). Someone on the crew is a saboteur!\nJoin → ${origin}/slowleak/#${roomCode}`
+        : 'Could not start Slow Leak. Please try again.');
       return;
     }
     case 'leaderboard': {
@@ -646,6 +666,32 @@ export default {
         forward.searchParams.set('playerId', `guest_${guest || crypto.randomUUID()}`);
       }
       return env.FLIP7_ROOM.getByName(roomCode).fetch(new Request(forward.toString(), request));
+    }
+
+    // --- Slow Leak (casual hidden roles) ---
+    if (url.pathname === '/api/slowleak/create' && request.method === 'POST') {
+      if (!await getAuthClaims(request, env.JWT_SECRET)) return Response.json({ error: 'Sign in to create a room' }, { status: 401 });
+      const roomCode = await createSlowLeakRoom(env);
+      return roomCode ? Response.json({ roomCode }) : Response.json({ error: 'Could not allocate a room' }, { status: 503 });
+    }
+
+    if (url.pathname === '/api/slowleak/ws') {
+      const roomCode = url.searchParams.get('room')?.toUpperCase();
+      if (!roomCode || !/^[A-Z0-9]{4}$/.test(roomCode)) return new Response('Missing room code', { status: 400 });
+      if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket required', { status: 426 });
+      // Only a verified JWT yields a tg_ id (which the room requires to take a seat). Anyone else gets a fresh
+      // guest id and can only watch. Nothing the visitor sends about who they are is passed on.
+      const token = url.searchParams.get('token');
+      const claims = token ? await verifyJwt(token, env.JWT_SECRET) : null;
+      const forward = new URL('https://internal/ws');
+      if (claims && /^\d+$/.test(claims.sub)) {
+        forward.searchParams.set('playerId', `tg_${claims.sub}`);
+        const user = await getUser(env.DB, Number(claims.sub)).catch(() => null);
+        forward.searchParams.set('name', normalizePlayerName(user?.display_name) || normalizePlayerName(claims.name) || 'Player');
+      } else {
+        forward.searchParams.set('playerId', `guest_${crypto.randomUUID()}`);
+      }
+      return env.SLOWLEAK_ROOM.getByName(roomCode).fetch(new Request(forward, request));
     }
 
     // --- Omok (1v1) ---
