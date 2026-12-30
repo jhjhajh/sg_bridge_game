@@ -52,6 +52,7 @@ Current guides: [architecture / adding a game](docs/architecture.md),
 ### Mahjong (`src/mahjong/`)
 Points only, no rating. Play and operation: [docs/mahjong.md](docs/mahjong.md); rules: [docs/mahjong-rules.md](docs/mahjong-rules.md).
 - **`engine.ts`, `scoring.ts`, `hong-kong.ts`** — pure rules. `viewFor` is the only projection sent to anyone, practice bots included. A Hong Kong room's `tai` fields carry faan.
+- **Singapore money:** `settle` makes the discarder pay for the table. `payouts` on the game lists instant payments (bonus pairs and sets, kongs); `ledger` totals them, the room shows them live, and `finish` adds them to the final deltas exactly once. Hong Kong has neither.
 - **`room.ts`** — claim replies stay private and keep the same `revision` until the claim resolves. Claims, bots, votes, result retries and cleanup share one alarm, which cannot fire while `alarm()` is awaiting I/O: keep anything slow in it bounded (`LOOKUP_MS`).
 - **`stats.ts`, migration `0017_mahjong.sql`** — net points per ruleset for completed four-human hands. No debug or seed endpoint ships.
 

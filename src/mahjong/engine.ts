@@ -1,6 +1,6 @@
 // The room owns Game. Clients (including practice bots) receive only a View.
 import { secureRandom } from '../random';
-import { RESERVE, scoreHand } from './scoring';
+import { RESERVE, scoreHand, settle } from './scoring';
 import { HK_RESERVE } from './hong-kong';
 export { scoreHand } from './scoring';
 
@@ -40,6 +40,14 @@ export interface Result {
   deltas: number[];
 }
 
+/** An instant payment: each of the other three seats owes `each` to `seat`. */
+export interface Payout { seat: number; name: string; each: number }
+
+/** Net points per seat from this hand's instant payments so far. */
+export function ledger(payouts: Payout[] = []): number[] {
+  return seats.map(seat => payouts.reduce((sum, p) => sum + (p.seat === seat ? 3 * p.each : -p.each), 0));
+}
+
 interface Board {
   phase: 'turn' | 'claim' | 'finished';
   turn: number;
@@ -65,6 +73,9 @@ export interface Game extends Board {
   drawn: number | null;
   replacement: boolean;
   kongDraw?: boolean;
+  // Both optional for hands dealt before these rules existed.
+  opening?: boolean; // Nobody has made a set yet
+  payouts?: Payout[]; // Singapore only. Included in the final deltas
   responses: (Action | null)[];
 }
 
@@ -75,6 +86,7 @@ export interface View extends Board {
   hand: number[];
   drawn: number | null;
   actions: Action[];
+  payouts: Payout[];
 }
 
 const seats = [0, 1, 2, 3];
@@ -107,15 +119,71 @@ export function createGame(rules: Rules = DEFAULT_RULES, dealer = 0, roundWind =
       hand: [], bonus: [], discards: [], melds: [], lastThrown: null, passed: [],
     })),
     lastDiscard: null, responses: seats.map(() => null), result: null,
+    opening: true, payouts: [],
   };
-  for (let i = 0; i < 52; ++i) take(game, (dealer + i) % 4, false);
+  const dealt = new Set<number>();
+  for (let i = 0; i < 52; ++i) take(game, (dealer + i) % 4, false, dealt);
   draw(game, dealer, false);
   return game;
 }
 
+const pay = (g: Game, seat: number, name: string, each: number) => {
+  if (g.rules.profile !== 'hk') (g.payouts ??= []).push({ seat, name, each });
+};
+
+// Call after exposing a bonus. A pair among the originally dealt tiles pays
+// double. Replacements, even during the deal, pay the ordinary amount.
+function payBonus(g: Game, seat: number, tile: number, dealt?: Set<number>) {
+  const { bonus } = g.players[seat];
+  const wind = (seat - g.dealer + 4) % 4;
+  const partner = tile >= 42 ? tile ^ 1 : tile === 34 + wind ? 38 + wind : tile === 38 + wind ? 34 + wind : null;
+  if (partner !== null && bonus.includes(partner)) {
+    pay(g, seat, tile < 42 ? 'Seat flower pair' : tile < 44 ? 'Cat and mouse' : 'Rooster and centipede',
+      dealt?.has(tile) && dealt.has(partner) ? 4 : 2);
+  }
+  const group = Math.floor((tile - 34) / 4);
+  if (bonus.filter(t => Math.floor((t - 34) / 4) === group).length === 4) {
+    pay(g, seat, ['Flower set', 'Season set', 'Animal set'][group], 4);
+  }
+}
+
+const flowers = (g: Game, seat: number) => g.players[seat].bonus.filter(t => t < 42).length;
+
+// All eight flowers and seasons win at once. A seat holding seven takes the
+// eighth from whoever draws it, who pays as if they had discarded it.
+function flowerWin(g: Game, seat: number, before: number): boolean {
+  if (g.rules.profile === 'hk') return false;
+  let winner = seats.find(i => flowers(g, i) === 8);
+  let from: number | null = null;
+  if (winner === undefined) {
+    if (flowers(g, seat) === before) return false;
+    winner = seats.find(i => i !== seat && flowers(g, i) === 7);
+    if (winner === undefined) return false;
+    from = seat;
+  }
+  const { bonus } = g.players[from ?? winner];
+  const tile = bonus.findLast(t => t < 42)!;
+  if (from !== null) {
+    remove(bonus, tile);
+    g.players[winner].bonus.push(tile);
+  }
+  const item = from === null ? { name: 'Eight flowers', tai: 12 } : { name: 'Robbing the eighth flower', tai: 10 };
+  const tai = Math.min(item.tai, g.rules.cap);
+  g.turn = winner;
+  g.lastDiscard = null;
+  finish(g, { winner, from, tile, tai, items: [item], deltas: settle(winner, from, tai) });
+  return true;
+}
+
+function finish(g: Game, result: Result) {
+  const extra = ledger(g.payouts);
+  g.phase = 'finished';
+  g.result = { ...result, deltas: result.deltas.map((n, i) => n + extra[i]) };
+}
+
 // Ordinary draws come from the front. Replacement chains always use the back.
 // Each supplement moves the live/dead boundary forward by one tile.
-function take(g: Game, seat: number, replace: boolean): number | null {
+function take(g: Game, seat: number, replace: boolean, dealt?: Set<number>): number | null {
   const player = g.players[seat];
   while (g.wall.length > reserve(g)) {
     const tile = replace ? g.wall.pop()! : g.wall.shift()!;
@@ -126,6 +194,8 @@ function take(g: Game, seat: number, replace: boolean): number | null {
       return tile;
     }
     player.bonus.push(tile);
+    if (!replace) dealt?.add(tile);
+    payBonus(g, seat, tile, dealt);
     replace = true;
   }
   return null;
@@ -137,12 +207,13 @@ function draw(g: Game, seat: number, replace: boolean) {
   g.players[seat].lastThrown = null;
   g.players[seat].passed = [];
   g.kongDraw = replace;
+  const before = flowers(g, seat);
   g.drawn = take(g, seat, replace);
+  if (flowerWin(g, seat, before)) return;
   // Singapore stops at the last draw. Hong Kong allows a final discard,
   // which can only be claimed for a win. A stranded bonus ends either hand.
   if (g.drawn === null || (g.rules.profile !== 'hk' && g.wall.length === RESERVE && !scoreHand(g, seat))) {
-    g.phase = 'finished';
-    g.result = { winner: null, from: null, tile: null, tai: 0, items: [], deltas: [0, 0, 0, 0] };
+    finish(g, { winner: null, from: null, tile: null, tai: 0, items: [], deltas: [0, 0, 0, 0] });
   }
 }
 
@@ -196,8 +267,7 @@ function win(g: Game, seat: number) {
     g.players[seat].hand.sort(ascending);
   }
   g.turn = seat;
-  g.phase = 'finished';
-  g.result = result;
+  finish(g, result);
   g.lastDiscard = null;
 }
 
@@ -228,6 +298,7 @@ function resolve(g: Game) {
     meld.type = 'kong';
     meld.tiles.push(tile);
     g.lastDiscard = null;
+    pay(g, source, 'Kong', 2);
     return draw(g, source, true);
   }
   if (best.type === 'pass' || best.type === 'discard') return draw(g, (source + 1) % 4, false);
@@ -241,10 +312,14 @@ function resolve(g: Game) {
   p.melds.push({ type: best.type, tiles, from: source });
   p.passed = [];
   p.lastThrown = null;
+  g.opening = false;
   g.lastDiscard = null;
   g.turn = caller;
   g.phase = 'turn';
-  if (best.type === 'kong') draw(g, caller, true);
+  if (best.type === 'kong') {
+    pay(g, caller, 'Kong', 2);
+    draw(g, caller, true);
+  }
 }
 
 /** Accept only an exact legal action. Store the server's action, never the input. */
@@ -270,7 +345,9 @@ export function applyAction(g: Game, seat: number, input: unknown): boolean {
     if (action.type === 'kong' && copies(p.hand, tile) === 3) {
       for (let i = 0; i < 3; i++) remove(p.hand, tile);
       p.melds.push({ type: 'kong', from: seat, tiles: [tile, tile, tile, tile] });
+      g.opening = false;
       g.lastDiscard = null;
+      pay(g, seat, 'Concealed kong', 4);
       draw(g, seat, true);
     } else {
       g.phase = 'claim';
@@ -296,7 +373,7 @@ export function viewFor(g: Game, seat: number): View {
     wallCount: g.wall.length - reserve(g), result: g.result && structuredClone(g.result),
     hand: own ? [...g.players[seat].hand] : [],
     drawn: own && g.turn === seat ? g.drawn : null,
-    actions: legalActions(g, seat),
+    actions: legalActions(g, seat), payouts: structuredClone(g.payouts ?? []),
     players: g.players.map((p, i) => {
       const reveal = g.result?.winner === i;
       return {

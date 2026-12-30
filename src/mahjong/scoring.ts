@@ -1,7 +1,8 @@
 import type { Game, Result } from './engine';
-import { hongKongScore } from './hong-kong';
+import { hongKongScore, nineGates } from './hong-kong';
 
 export const RESERVE = 15;
+const LIMIT = 10;
 const wonders = [0, 8, 9, 17, 18, 26, 27, 28, 29, 30, 31, 32, 33];
 const isTerminal = (t: number) => t < 27 && (t % 9 === 0 || t % 9 === 8);
 const validStart = (t: number) => t < 27 && t % 9 < 7;
@@ -56,6 +57,15 @@ function hasOtherWait(before: number[], tile: number, all: number[]): boolean {
     other !== tile && copies < 4 && shapes([...before, other]).length > 0);
 }
 
+/** Singapore payment for a win, before instant payouts. Three opponents owe two
+ * shares each on a self-draw. On a discard the shooter alone pays the whole
+ * table's four shares, or all six when the hand pays like a self-draw. */
+export function settle(winner: number, from: number | null, tai: number, asSelfDraw = false): number[] {
+  const share = 2 ** tai;
+  const total = share * (from === null || asSelfDraw ? 6 : 4);
+  return [0, 1, 2, 3].map(i => i === winner ? total : from === null ? -2 * share : i === from ? -total : 0);
+}
+
 /** Score a complete shape on the current draw or claim, including minimum and cap.
  * This checks the shape and tai only. The engine separately enforces seat, timing
  * and passed-discard restrictions when offering or accepting an action. */
@@ -79,6 +89,8 @@ export function scoreHand(game: Game, seat: number): Result | null {
 
   const suits = new Set(all.filter(t => t < 27).map(t => Math.floor(t / 9)));
   const honours = all.some(t => t >= 27);
+  const concealed = !claim && player.melds.every(m => m.from === seat);
+  const kongs = player.melds.filter(m => m.type === 'kong').length;
   const exposed = player.melds.filter(m => m.type !== 'chi').map(m => m.tiles[0]);
   let best: Result['items'] = [];
   let raw = 0;
@@ -95,6 +107,10 @@ export function scoreHand(game: Game, seat: number): Result | null {
         if (player.bonus.length) add('All chi', 1);
         else add('Ping Hu', 4);
       }
+      // Limit hands. Ten tai reaches either table cap.
+      if (triples.length === 4 && concealed) add('Hidden treasure', LIMIT);
+      if (kongs === 4) add('Four kongs', LIMIT);
+      if (!player.melds.length && nineGates(all)) add('Nine Gates', LIMIT);
       if (triples.length === 4) add('All pong', 2);
       if (!suits.size) add('All honours', 4);
       if (suits.size === 1) honours ? add('Half flush', 2) : add('Full flush', 4);
@@ -115,6 +131,10 @@ export function scoreHand(game: Game, seat: number): Result | null {
         if (winds.includes(seatWind + 27)) add('Seat wind', 1);
         if (winds.includes(game.roundWind + 27)) add('Round wind', 1);
       }
+    }
+    // Own first draw, before anyone has made a set.
+    if (!claim && game.opening && !player.discards.length) {
+      add(seat === game.dealer ? 'Heavenly hand' : 'Earthly hand', LIMIT);
     }
     const b = player.bonus;
     add('Animals', b.filter(t => t >= 42).length);
@@ -137,8 +157,5 @@ export function scoreHand(game: Game, seat: number): Result | null {
   if (raw < game.rules.minTai) return null;
   const tai = Math.min(raw, game.rules.cap);
   const from = claim?.seat ?? null;
-  const deltas = game.players.map((_, i) =>
-    i === seat ? 0 : -(2 ** tai) * (isWonders || from === null || from === i ? 2 : 1));
-  deltas[seat] = -deltas.reduce((sum, n) => sum + n, 0);
-  return { winner: seat, from, tile, tai, items: best, deltas };
+  return { winner: seat, from, tile, tai, items: best, deltas: settle(seat, from, tai, isWonders) };
 }

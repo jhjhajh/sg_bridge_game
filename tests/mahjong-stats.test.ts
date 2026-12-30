@@ -73,6 +73,17 @@ describe('Mahjong hand results (local D1)', { timeout: 30000 }, () => {
     }
   });
 
+  it('saves Singapore payouts on a draw or against the winner, but keeps Hong Kong strict', async () => {
+    await recordResult(db, { ...win('paid-draw'), winner: null, deltas: [6, -2, -2, -2] });
+    await recordResult(db, { ...win('paid-win'), deltas: [-4, 20, -8, -8] });
+    const { top } = await leaderboard(db);
+    expect(top.find(r => r.displayName === 'Ann')).toMatchObject({ points: 2, wins: 1, draws: 1, ratedHands: 1 });
+    for (const bad of [{ winner: null, deltas: [6, -2, -2, -2] }, { winner: 0, deltas: [-4, 20, -8, -8] }]) {
+      await expect(recordResult(db, { ...win('hk-bad'), profile: 'hk', ...bad })).rejects.toThrow();
+    }
+    await expect(recordResult(db, { ...win('seat'), winner: 4 })).rejects.toThrow();
+  });
+
   it('distinguishes equal names at a tied cutoff and uses current profiles without returning IDs', async () => {
     await recordResult(db, win('same'));
     expect((await leaderboard(db, 2, 2)).me).toBeNull();

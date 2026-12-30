@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { normalizePlayerName } from '../player-name';
 import { isChatMember } from '../telegram';
 import type { Env } from '../types';
-import { applyAction, botAction, createGame, DEFAULT_RULES, legalActions, nextDeal, viewFor, type Game, type Rules } from './engine';
+import { applyAction, botAction, createGame, DEFAULT_RULES, ledger, legalActions, nextDeal, viewFor, type Game, type Rules } from './engine';
 import { castVote, prepareVote, voteView, type Voting } from './vote';
 import { recordResult, type Completion } from './stats';
 
@@ -109,8 +109,10 @@ export class MahjongRoom extends DurableObject<Env> {
 
   private snapshot(ws: WebSocket, state: State, id: string, live = this.live()) {
     const seat = state.seats.findIndex(p => p.id === id);
-    const seats = state.seats.map(s => ({
-      name: s.name, score: s.score, bot: s.bot, connected: s.bot || live.has(s.id),
+    // Instant payouts show at once. moved() banks them with the final result.
+    const instant = ledger(state.game?.result ? [] : state.game?.payouts);
+    const seats = state.seats.map((s, i) => ({
+      name: s.name, score: s.score + (instant[i] ?? 0), bot: s.bot, connected: s.bot || live.has(s.id),
     }));
     const host = seats.findIndex(s => s.connected && !s.bot);
     const game = state.game && viewFor(state.game, seat);

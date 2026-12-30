@@ -43,20 +43,41 @@ Choose a minimum of **1 or 2** and a cap of **5 or 10** at creation. Defaults ar
 | Three wind sets and a wind pair / all four wind sets | 4 / 12 total for winds |
 | Thirteen Wonders (every 1 and 9, every honour and a duplicate of one of these) | 8 |
 | Win on a bonus or kong replacement, a natural last draw, or a robbed upgrade | 1 |
+| **Hidden treasure**: a self-drawn win with four concealed triplets or concealed kongs | 10 |
+| **Nine Gates**: 1112345678999 and any one extra tile in the same suit, with no melds | 10 |
+| **Four kongs** and a pair | 10 |
+| **Heavenly hand** (East) or **Earthly hand** (other seats): a win on your own first draw before anyone makes a set | 10 |
+| **Robbing the eighth flower** / **Eight flowers** | 10 / 12 |
+
+The ten-tai awards are limit hands: they reach either table cap. Eight flowers and seasons win at once, whatever the rest of the hand. If you hold seven and another player draws the eighth, you win and that player pays as the discarder.
 
 For Ping Hu and the one-tai all-chi variant, the eyes (pair) cannot be dragons, the seat wind or the prevailing wind. A win on discard requires a multiple wait. Before the discard, at least one other distinct tile kind must also complete a standard shape without requiring a fifth copy in the player's tiles. This check ignores tai, other hands and tile availability elsewhere. A self-draw may complete a single wait.
 
 #### Exchanging points
 
-Start with one point and double it once per counted tai. At three tai that is eight points. On a discard the shooter pays sixteen and the other two opponents pay eight each. On a self-draw all three pay sixteen each. Thirteen Wonders always pays like a self-draw. A draw moves no points. The four changes always sum to zero.
+Start with one point and double it once per counted tai. At three tai that is eight points. **The shooter pays for the whole table:** on a discard the shooter pays all thirty-two and the other two opponents pay nothing. A robbed upgrade counts as a discard. On a self-draw all three pay sixteen each. Thirteen Wonders is worth its self-draw total either way, so at the five-tai cap its shooter pays 192. The four changes always sum to zero.
+
+#### Instant payouts
+
+All three opponents pay as soon as one of these happens. The points stand whether the hand is won or drawn, and are saved with its result. Ending the hand early by vote cancels them.
+
+| Event | Each opponent pays |
+| --- | ---: |
+| Cat and mouse, or rooster and centipede | 2, or 4 if both were in the original thirteen tiles |
+| Both the flower and the season of your seat | 2, or 4 if both were in the original thirteen tiles |
+| All four flowers, all four seasons or all four animals | 4, on top of any pair |
+| Kong from a discard, or an upgraded pong that is not robbed | 2 |
+| Concealed kong | 4 |
+
+A draw moves only these points and does not change ratings.
 
 #### Choices that vary between tables
 
-There is no universal Singapore house sheet. This table keeps complete hands as the requirement for a win except Thirteen Wonders. There is no seven-pairs award, instant flower win or theft, automatic dragon/wind win, immediate side payment for a kong or bonus pair, fresh-tile liability, extra tai for ordinary self-draw or concealment, or special first-turn award. Concealed kongs cannot be robbed. The last draw ends the hand without a kong. A draw retains the dealer even if a kong was declared. A uniform shuffle replaces dice and cutting the physical wall. These choices also apply in practice.
+There is no universal Singapore house sheet. This table keeps complete hands as the requirement for a win except Thirteen Wonders and the flower wins. There is no seven-pairs award, automatic dragon/wind win, extra tai for ordinary self-draw or concealment, or Human hand. Because the shooter always pays for the table, there is no separate fresh-tile or exposed-set liability, and a self-draw is always shared. Concealed kongs cannot be robbed. The last draw ends the hand without a kong. A draw retains the dealer even if a kong was declared. A uniform shuffle replaces dice and cutting the physical wall. These choices also apply in practice.
 
 ### Sources for the house rules
 
-The primary reference for priorities, minimum, cap, multiple waits, scoring values and settlement is [Singapore Mahjong Rules](https://www.singaporemahjong.com/rules/). The [Singaporean Mahjong reference sheet](https://www.mahjongpictureguide.com/pdf/Singaporean-Reference.pdf) provides a second interpretation of skipped discards, animal tiles, last draws and optional awards. The [Singapore Polytechnic Graduates’ Guild competition rules](https://www.spgg.org.sg/web/content/114907/) also specify the 15-tile reserve and show how event-specific liability rules differ. The [Singaporean Mahjong scoring guide, pp. 15–16](https://cdn.tabletopia.com/games/singapore-mahjong/rules/singaporean-mahjong-scoring-rules/en#page=15) distinguishes robbing an upgrade from claiming a discard and separates last-tile and replacement awards.
+The primary reference for priorities, minimum, cap, multiple waits, scoring values and settlement is [Singapore Mahjong Rules](https://www.singaporemahjong.com/rules/). The [Singaporean Mahjong reference sheet](https://www.mahjongpictureguide.com/pdf/Singaporean-Reference.pdf) provides a second interpretation of skipped discards, animal tiles, last draws and optional awards. The [Singapore Polytechnic Graduates’ Guild competition rules](https://www.spgg.org.sg/web/content/114907/) also specify the 15-tile reserve and show how event-specific liability rules differ. The [Singaporean Mahjong scoring guide, pp. 15–16](https://cdn.tabletopia.com/games/singapore-mahjong/rules/singaporean-mahjong-scoring-rules/en#page=15) distinguishes robbing an upgrade from claiming a discard and separates last-tile and replacement awards. It also describes shooter pays all as a common alternative to splitting a discard win, and is the source for the limit hands and the doubled concealed kong. The primary reference gives the other instant payout amounts.
 
 ## Hong Kong Old Style
 

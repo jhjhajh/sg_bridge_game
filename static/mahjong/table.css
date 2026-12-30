@@ -160,6 +160,10 @@
   box-shadow:0 8px 25px #1026138c; padding:10px 20px; white-space:nowrap; font-size:clamp(18px,4cqh,34px);
   font-family:Georgia,serif; animation:mj-call 1.4s both; pointer-events:none;
 }
+.mj-call.mj-paid {
+  white-space:normal; width:max-content; max-width:86%; text-align:center;
+  font-size:clamp(15px,3.2cqh,26px); animation-duration:2.8s;
+}
 .mj-tray {
   flex:none; padding:clamp(10px,2.1cqh,22px) 5px max(7px,env(safe-area-inset-bottom));
   background:linear-gradient(#153935,#051e20); border-top:1px solid #927145;

@@ -123,6 +123,7 @@ function handView(state) {
 function inspect(root, state, seat) {
   const player = state.players[seat];
   const dialog = root.querySelector('.mj-inspect');
+  const paid = (state.payouts ?? []).filter(p => p.seat === seat);
   dialog.innerHTML = `<form method="dialog"><button class="mj-close" aria-label="Close">×</button></form>
     <h2>${escape(player.name)}</h2>
     <p>${wind(state,seat)}${seat === state.dealer ? ' · Dealer' : ''} · ${player.count} concealed · ${player.score} points</p>
@@ -131,6 +132,7 @@ function inspect(root, state, seat) {
       ${list(m.tiles)}<span>${m.from === seat ? 'Concealed' : 'From ' + wind(state,m.from)} · ${actionNames[m.type]}</span>
     </div>`).join('') || 'No melds yet'}</div>
     <h3>${escape(profileFor(state.rules).bonus)}</h3><div>${list(player.bonus) || 'No bonus tiles yet'}</div>
+    ${paid.length ? `<h3>Instant payouts</h3><div>${paid.map(p => `${escape(p.name)} · ${p.each} from each player`).join('<br>')}</div>` : ''}
     <h3>Discards</h3><div>${list(player.discards) || 'No discards yet'}</div>`;
   if (!dialog.open) dialog.showModal();
 }
@@ -152,7 +154,12 @@ export function renderTable(root, state, send) {
   const fresh = previous && previous.state.handNumber === state.handNumber;
   const changed = fresh ? state.players.findIndex((p,i) => p.discards.length > previous.state.players[i].discards.length) : -1;
   const called = fresh ? state.players.findIndex((p,i) => p.melds.length > previous.state.players[i].melds.length) : -1;
-  const event = called < 0 ? '' : `<div class="mj-call">${wind(state,called)} · ${actionNames[state.players[called].melds.at(-1).type]}</div>`;
+  // Announce new instant payouts, including any made during the deal.
+  const untouched = state.players.every(p => !p.discards.length && !p.melds.length);
+  const paid = (state.payouts ?? []).slice(fresh ? previous.state.payouts?.length ?? 0 : untouched ? 0 : Infinity)
+    .map(p => `${wind(state,p.seat)} · ${escape(p.name)} +${3*p.each}`).join('<br>');
+  const call = paid || (called < 0 ? '' : `${wind(state,called)} · ${actionNames[state.players[called].melds.at(-1).type]}`);
+  const event = call && `<div class="mj-call${paid ? ' mj-paid' : ''}">${call}</div>`;
   const house = profileFor(state.rules);
   const stage = `<div class="mj-stage" data-profile="${state.rules.profile === 'hk' ? 'hk' : 'sg'}">
     ${flourish}${flourish}
@@ -215,7 +222,8 @@ export function renderTable(root, state, send) {
     view.timer = setInterval(tick,250);
     tick();
   }
-  if (!same) root.querySelector('.mj-sr').textContent = play.querySelector('.mj-context').textContent;
+  if (!same) root.querySelector('.mj-sr').textContent = play.querySelector('.mj-context').textContent +
+    (paid ? ' ' + play.querySelector('.mj-call').innerText.replaceAll('\n', '. ') : '');
   play.onclick = e => {
     const button = e.target.closest('button,[data-inspect]');
     if (!button || button.disabled) return;

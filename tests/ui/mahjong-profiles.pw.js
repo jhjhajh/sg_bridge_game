@@ -112,7 +112,7 @@ async function discard(page, tile, touch = false) {
 }
 
 for (const [profile, minTai, cap, tai, deltas] of [
-  ['sg', 1, 5, 3, [32, -16, -8, -8]],
+  ['sg', 1, 5, 3, [32, -32, 0, 0]],
   ['hk', 3, 13, 5, [24, -24, 0, 0]],
 ]) {
   test(profile + ' · hub to settlement, reconnect, persisted scores and practice bot claims', async ({ browser }) => {

@@ -48,7 +48,8 @@ export function bindLesson(options) {
     const result = view.result;
     const seats = ['You','Mei','Kai','Jun'];
     const players = view.players.map((p,i)=>({
-      ...p, name: seats[i], bot: i > 0, connected: true, score: result?.deltas[i] ?? 0,
+      ...p, name: seats[i], bot: i > 0, connected: true, score: result?.deltas[i] ??
+        view.payouts.reduce((sum, paid) => sum + (paid.seat === i ? 3 * paid.each : -paid.each), 0),
     }));
     error.textContent = '';
     find('small').textContent = house.region + (result ? ' · Complete' : ' · Step ' + (index + 1) + ' of ' + tips.length);
@@ -56,7 +57,8 @@ export function bindLesson(options) {
     if (result) {
       find('h2').textContent = 'You win · ' + result.tai + ' ' + house.unit;
       find('p').textContent = result.items.map(i => i.name + ' +' + i.tai).join(' · ') +
-        '. Each opponent pays ' + (-result.deltas[1]) + ' points. You gain ' + result.deltas[0] + ' practice points.';
+        '. Each opponent pays ' + (-result.deltas[1]) + ' points' + (view.payouts.length ? ', including 2 for your kong' : '') +
+        '. You gain ' + result.deltas[0] + ' practice points.';
       find('.example').replaceChildren();
     } else {
       const [title, text, tiles] = tips[index];

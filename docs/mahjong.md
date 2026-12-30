@@ -4,10 +4,10 @@ Choose **Singapore** or **Hong Kong Old Style** on the home screen before creati
 
 | Profile | Wall | Minimum and cap | End of wall | Discard win |
 | --- | --- | --- | --- | --- |
-| Singapore (default) | 148 tiles, 15 reserved | 1 or 2 tai, cap of 5 or 10 | Last draw, no discard | All three opponents pay, discarder pays double |
+| Singapore (default) | 148 tiles, 15 reserved | 1 or 2 tai, cap of 5 or 10 | Last draw, no discard | Discarder alone pays for the whole table |
 | Hong Kong Old Style | 144 tiles, 14 reserved | 3 faan, cap of 13 | Final discard can win | Discarder alone pays on the half-laak scale |
 
-Hong Kong uses no animals and has its own passing, bonus, dealer rotation and scoring rules. The house guide lists exceptions, including the Singapore Thirteen Wonders payout. There is no Riichi, Taiwanese 16-tile or real-money mode.
+Hong Kong uses no animals and has its own passing, bonus, dealer rotation and scoring rules. The house guide lists exceptions, including the Singapore Thirteen Wonders payout and instant payouts. There is no Riichi, Taiwanese 16-tile or real-money mode.
 
 Open **Play Mahjong** on the hub, or `/mahjong/`. The [house rules](mahjong-rules.md) cover scoring, passing restrictions, optional settings and differences from other Singapore tables.
 

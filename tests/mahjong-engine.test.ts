@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyAction, botAction, createGame, createWall, DEFAULT_RULES, legalActions, scoreHand, viewFor,
+  applyAction, botAction, createGame, createWall, DEFAULT_RULES, ledger, legalActions, scoreHand, viewFor,
   type Action, type Game,
 } from '../src/mahjong/engine';
 
@@ -19,6 +19,8 @@ function fixture(...hand: number[]): Game {
   g.drawn = hand.at(-1) ?? null;
   g.wall = [19, ...Array(17).fill(18), 20];
   g.replacement = false;
+  g.opening = false; // Mid-hand unless a test says otherwise
+  g.payouts = [];
   return g;
 }
 
@@ -142,7 +144,7 @@ describe('discard claims, priorities and robbing', () => {
     play(g, 0, pong);
     play(g, 3, { type: 'chi', start: 2 });
     play(g, 1, win);
-    expect(g.result).toMatchObject({ winner: 1, from: 2, tai: 1, deltas: [-2, 8, -4, -2] });
+    expect(g.result).toMatchObject({ winner: 1, from: 2, tai: 1, deltas: [0, 8, -8, 0] });
     expect(viewFor(g, -1).players.map(p => p.hand?.length)).toEqual([undefined, 14, undefined, undefined]);
 
     const tied = fixture();
@@ -273,7 +275,8 @@ describe('shape recognition, tai and settlement', () => {
     const ambiguous = fixture(0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 4, 5, 6, 6);
     ambiguous.rules.cap = 10;
     expect(scoreHand(ambiguous, 0)?.tai).toBe(8);
-    const dragons = fixture(0, 0, 0, 3, 3, 3, 31, 31, 31, 32, 32, 32, 33, 33);
+    const dragons = fixture(3, 3, 3, 31, 31, 31, 32, 32, 32, 33, 33);
+    dragons.players[0].melds = [{ type: 'pong', tiles: [0, 0, 0], from: 1 }];
     dragons.rules.cap = 10;
     expect(scoreHand(dragons, 0)?.tai).toBe(7);
   });
@@ -284,7 +287,7 @@ describe('shape recognition, tai and settlement', () => {
     g.players[1].hand = wonders;
     play(g, 0, discard(0));
     play(g, 1, win);
-    expect(g.result).toMatchObject({ winner: 1, from: 0, tai: 5, deltas: [-64, 192, -64, -64] });
+    expect(g.result).toMatchObject({ winner: 1, from: 0, tai: 5, deltas: [-192, 192, 0, 0] });
     for (const hand of [
       [...wonders, 12], [0, 0, 2, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12],
       [7, 8, 9, 13, 14, 15, 31, 31, 31, 21, 22, 23, 28, 28], mixed.slice(1),
@@ -293,6 +296,175 @@ describe('shape recognition, tai and settlement', () => {
       invalid.players[0].bonus = [42];
       expect(scoreHand(invalid, 0)).toBeNull();
     }
+  });
+});
+
+describe('shooter pays, instant payouts and limit hands', () => {
+  // Draw the given tiles for South by having East discard. The last is playable.
+  function southDraws(...tiles: number[]) {
+    const g = fixture(3);
+    g.wall = [tiles[0], ...Array(20).fill(18), ...tiles.slice(1).reverse()];
+    play(g, 0, discard(3));
+    return g;
+  }
+
+  it('charges only the shooter, and all three on a self-draw, for the same hand', () => {
+    const g = fixture(4);
+    g.players[1].hand = [...waiting];
+    const drawn = structuredClone(g);
+    play(g, 0, discard(4));
+    play(g, 1, win);
+    expect(g.result).toMatchObject({ from: 0, tai: 1, deltas: [-8, 8, 0, 0] });
+    drawn.turn = 1;
+    drawn.players[1].hand.push(4);
+    play(drawn, 1, win);
+    expect(drawn.result).toMatchObject({ from: null, tai: 1, deltas: [-4, 12, -4, -4] });
+  });
+
+  it('pays both animal pairs, the animal set and only a matching seat flower pair', () => {
+    const cat = southDraws(42, 43, 22);
+    expect(cat.payouts).toEqual([{ seat: 1, name: 'Cat and mouse', each: 2 }]);
+    expect(ledger(cat.payouts)).toEqual([-2, 6, -2, -2]);
+    expect(southDraws(45, 44, 22).payouts).toEqual([{ seat: 1, name: 'Rooster and centipede', each: 2 }]);
+    expect(southDraws(42, 44, 22).payouts).toEqual([]);
+    expect(southDraws(43, 45, 42, 44, 22).payouts!.map(p => [p.name, p.each])).toEqual([
+      ['Cat and mouse', 2], ['Rooster and centipede', 2], ['Animal set', 4]]);
+    expect(southDraws(39, 35, 22).payouts).toEqual([{ seat: 1, name: 'Seat flower pair', each: 2 }]);
+    expect(southDraws(38, 34, 22).payouts).toEqual([]);
+    expect(southDraws(34, 35, 36, 37, 22).payouts).toEqual([{ seat: 1, name: 'Flower set', each: 4 }]);
+  });
+
+  it('doubles a pair only when both tiles were in the original deal', () => {
+    // Undo the shuffle so the wall has a chosen order.
+    const dealFrom = (front: number[], back: number[] = []) => {
+      const wall = Array.from({ length: 148 }, (_, i) => i < 136 ? Math.floor(i / 4) : i - 102);
+      const rest = wall.filter(t => t < 34);
+      for (const t of front) if (t < 34) rest.splice(rest.indexOf(t), 1);
+      const bonus = wall.filter(t => t >= 34 && !front.includes(t) && !back.includes(t));
+      const need = 60 - front.length;
+      const target = [...front, ...rest.slice(0, need), ...bonus, ...rest.slice(need), ...back];
+      const picks: number[] = [];
+      for (let i = 147; i > 0; i--) {
+        const j = wall.indexOf(target[i]);
+        picks.push((j + 0.5) / (i + 1));
+        [wall[i], wall[j]] = [wall[j], wall[i]];
+      }
+      const next = picks.values();
+      return createGame(DEFAULT_RULES, 0, 0, () => next.next().value!);
+    };
+    // Seats take turns, so positions 0 and 4 both belong to East.
+    expect(dealFrom([42, 0, 0, 0, 43]).payouts).toEqual([{ seat: 0, name: 'Cat and mouse', each: 4 }]);
+    // The mouse replaces the cat, so it was not dealt.
+    expect(dealFrom([42], [43]).payouts).toEqual([{ seat: 0, name: 'Cat and mouse', each: 2 }]);
+  });
+
+  it('pays for each type of kong once, but not for one that is robbed', () => {
+    const concealed = fixture(6, 6, 6, 6, 8);
+    play(concealed, 0, kong(6));
+    expect(concealed.payouts).toEqual([{ seat: 0, name: 'Concealed kong', each: 4 }]);
+    const called = fixture(4);
+    called.players[2].hand = [4, 4, 4];
+    play(called, 0, discard(4));
+    play(called, 2, kong(4));
+    expect(ledger(called.payouts)).toEqual([-2, -2, 6, -2]);
+    const added = fixture(4);
+    added.players[0].melds = [{ type: 'pong', tiles: [4, 4, 4], from: 1 }];
+    added.players[2].hand = [2, 3, 6, 6, 9, 10, 11, 18, 19, 20, 31, 31, 31];
+    play(added, 0, kong(4));
+    expect(added.payouts).toEqual([]);
+    const robbed = structuredClone(added);
+    play(added, 2, pass);
+    expect(added.payouts).toEqual([{ seat: 0, name: 'Kong', each: 2 }]);
+    play(robbed, 2, win);
+    expect(robbed.payouts).toEqual([]);
+    expect(robbed.result).toMatchObject({ winner: 2, from: 0, tai: 2, deltas: [-16, 0, 16, 0] });
+  });
+
+  it('adds payouts to a win and keeps them on a draw', () => {
+    const g = fixture(...mixed);
+    g.players[0].bonus = [42];
+    g.payouts = [{ seat: 2, name: 'Kong', each: 2 }];
+    play(g, 0, win);
+    expect(g.result).toMatchObject({ winner: 0, tai: 1, deltas: [10, -6, 2, -6] });
+    const draw = fixture(5);
+    draw.payouts = [{ seat: 3, name: 'Kong', each: 2 }];
+    draw.wall = [45, ...Array(15).fill(1)];
+    play(draw, 0, discard(5));
+    expect(draw.result).toMatchObject({ winner: null, deltas: [-2, -2, -2, 6] });
+  });
+
+  it('leaves Hong Kong and hands saved before these rules without payouts', () => {
+    const hk = createGame({ profile: 'hk', minTai: 3, cap: 13 }, 0, 0, seeded(1));
+    hk.players[0].hand = [6, 6, 6, 6, 8];
+    hk.drawn = 8;
+    play(hk, 0, kong(6));
+    expect(hk.payouts).toEqual([]);
+    const old = fixture(...waiting, 4);
+    delete old.payouts;
+    delete old.opening;
+    expect(viewFor(old, 0).payouts).toEqual([]);
+    play(old, 0, win);
+    expect(old.result).toMatchObject({ tai: 1, deltas: [12, -4, -4, -4] });
+  });
+
+  it('awards Heavenly and Earthly hands only on an uninterrupted first draw', () => {
+    const names = (g: Game, seat: number) => scoreHand(g, seat)?.items.map(i => i.name) ?? [];
+    const east = fixture(...mixed);
+    east.opening = true;
+    expect(names(east, 0)).toEqual(['Heavenly hand']);
+    const south = fixture(25);
+    south.opening = true;
+    south.players[1].hand = mixed.slice(0, -1);
+    south.wall = [8, ...Array(20).fill(1)];
+    play(south, 0, discard(25));
+    expect(names(south, 1)).toEqual(['Earthly hand']);
+    south.players[1].discards = [3];
+    expect(names(south, 1)).toEqual([]);
+    const called = fixture(4);
+    called.opening = true;
+    called.players[2].hand = [4, 4, 7];
+    play(called, 0, discard(4));
+    play(called, 2, pong);
+    expect(called.opening).toBe(false);
+  });
+
+  it('scores Hidden treasure, Nine Gates and Four kongs with their exclusions', () => {
+    const names = (g: Game, seat = 0) => scoreHand(g, seat)?.items.map(i => i.name) ?? [];
+    const treasure = fixture(0, 0, 0, 3, 3, 3, 12, 12, 12, 21, 21, 21, 8, 8);
+    expect(names(treasure)).toContain('Hidden treasure');
+    const shot = fixture(21);
+    shot.players[1].hand = [0, 0, 0, 3, 3, 3, 12, 12, 12, 21, 21, 8, 8];
+    play(shot, 0, discard(21));
+    expect(names(shot, 1)).toEqual(['All pong']);
+    const partial = fixture(3, 3, 3, 12, 12, 12, 21, 21, 21, 8, 8);
+    partial.players[0].melds = [{ type: 'kong', tiles: [0, 0, 0, 0], from: 0 }];
+    expect(names(partial)).toContain('Hidden treasure');
+    partial.players[0].melds[0].from = 2;
+    expect(names(partial)).not.toContain('Hidden treasure');
+    expect(names(fixture(0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 8, 8, 4))).toContain('Nine Gates');
+    const kongs = fixture(8, 8);
+    kongs.players[0].melds = [0, 3, 12, 21].map(t => ({ type: 'kong', tiles: [t, t, t, t], from: 1 }));
+    expect(names(kongs)).toContain('Four kongs');
+    expect(scoreHand(kongs, 0)?.tai).toBe(5);
+  });
+
+  it('wins at once on eight flowers, or by taking the eighth from its drawer', () => {
+    const own = fixture(3);
+    own.players[1].bonus = [34, 35, 36, 37, 38, 39, 40];
+    own.wall = [41, ...Array(20).fill(18), 22];
+    play(own, 0, discard(3));
+    expect(own.result).toMatchObject({ winner: 1, from: null, tai: 5, items: [{ name: 'Eight flowers' }] });
+    // 5 tai self-draw, plus 4 from each player for completing the seasons.
+    expect(own.result!.deltas).toEqual([-68, 204, -68, -68]);
+    expect(legalActions(own, 1)).toEqual([]);
+
+    const robbed = fixture(3);
+    robbed.players[3].bonus = [34, 35, 36, 37, 38, 39, 40];
+    robbed.wall = [41, ...Array(20).fill(18), 22];
+    play(robbed, 0, discard(3));
+    expect(robbed.result).toMatchObject({ winner: 3, from: 1, tile: 41, deltas: [0, -128, 0, 128] });
+    expect(robbed.players[1].bonus).toEqual([]);
+    expect(robbed.players[3].bonus).toHaveLength(8);
   });
 });
 

@@ -7,7 +7,7 @@ const payments = [0, 0, 0, 8, 16, 24, 32, 48, 64, 96, 128, 192, 256, 384];
 type Shape = { pair: number; triples: number[] };
 type Items = Result['items'];
 
-function nineGates(tiles: number[]): boolean {
+export function nineGates(tiles: number[]): boolean {
   const suit = Math.floor(tiles[0] / 9);
   if (tiles.length !== 14 || suit > 2 || tiles.some(t => Math.floor(t / 9) !== suit)) return false;
   const ranks = Array<number>(9).fill(0);

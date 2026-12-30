@@ -23,7 +23,10 @@ export async function recordResult(db: D1Database, result: Completion): Promise<
   }
   if (!gameId || deltas.length !== 4 || !deltas.every(Number.isSafeInteger) ||
       deltas.reduce((sum, n) => sum + n, 0) !== 0 ||
-      (winner === null ? deltas.some(n => n !== 0) : !Number.isInteger(winner) || !(deltas[winner] > 0) || deltas.some((v,i) => i !== winner && v > 0))) {
+      (winner !== null && ![0, 1, 2, 3].includes(winner)) ||
+      // Singapore's instant payouts can move points on a draw and outweigh a win.
+      (result.profile === 'hk' && (winner === null ? deltas.some(n => n !== 0)
+        : !(deltas[winner] > 0) || deltas.some((v, i) => i !== winner && v > 0)))) {
     throw new Error('Invalid Mahjong completion');
   }
 

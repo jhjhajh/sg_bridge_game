@@ -95,6 +95,8 @@ function suit(k) {
   if (k === 18) return `<g transform="translate(36 49)">${disc(0,0,29,green)}${orbit(12,line('M0 14Q-10 25 0 25T0 14','#fdf5da',1.8))}${disc(0,0,14,'#fff7e3')}${disc(0,0,11,red)}${disc(0,0,5,'#fff7e3')}${disc(0,0,3,ink)}</g>`;
   let points = placements[n];
   if (k === 11) points = [[36,30],[20,67],[52,67]];
+  // Two bunches of four, clear of the corner numeral.
+  if (k === 16) points = [37,70].flatMap(y => [14.5,28.8,43.2,57.5].map(x => [x,y]));
   if (k === 15) points = [[36,16],[22,37],[50,37],[22,58],[50,58],[22,79],[50,79]];
   return points.map(([x,y],i) => {
     const color = ({g:green,r:red,b:ink})[(k < 18 ? bambooColors : dots)[n][i]];
@@ -102,8 +104,8 @@ function suit(k) {
     const art = k < 18
       ? line('M0 -7V7M-4 -7H4M-4 0H4M-4 7H4',color,5.5)+line('M-1 -4V-2M-1 3V5','#fffcee',1.4)
       : disc(0,0,9.7,color)+disc(0,0,5.8,'#faf5dc')+disc(0,0,3.5,color);
-    const angle = k === 16 ? [25,-25,-25,25,25,-25,-25,25][i] : 0;
-    return `<g transform="translate(${x} ${y}) rotate(${angle}) scale(${scale})">${art}</g>`;
+    const size = k === 16 ? '.76 1.34' : scale;
+    return `<g transform="translate(${x} ${y}) scale(${size})">${art}</g>`;
   }).join('');
 }
 

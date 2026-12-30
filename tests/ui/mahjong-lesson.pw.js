@@ -100,7 +100,7 @@ for (const profile of ['sg', 'hk']) for (const touch of [false, true]) {
       await expect(lesson.locator('h2')).toHaveText('Win with a pair');
       await press('#training .mj-win',true);
       await expect(lesson.locator('h2')).toContainText(profile === 'hk' ? '4 faan' : '4 tai');
-      await expect(lesson.locator('p')).toContainText(profile === 'hk' ? '24 practice points' : '96 practice points');
+      await expect(lesson.locator('p')).toContainText(profile === 'hk' ? '24 practice points' : '102 practice points');
       await capture('win');
       expect(await page.evaluate(() => window.pulses)).toBeGreaterThanOrEqual(10);
       expect(creates).toEqual([]);

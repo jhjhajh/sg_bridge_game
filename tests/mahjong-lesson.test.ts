@@ -23,7 +23,7 @@ describe('Opt-in Mahjong lesson', () => {
     expect(end.players[0].melds.map(m => m.type)).toEqual(['chi','pong','kong']);
     const hk = rules.profile === 'hk';
     expect(end.players[0].bonus).toEqual(hk ? [34] : [34,42]);
-    expect(end.result).toMatchObject({winner:0,from:null,tai:4,deltas:hk ? [24,-8,-8,-8] : [96,-32,-32,-32]});
+    expect(end.result).toMatchObject({winner:0,from:null,tai:4,deltas:hk ? [24,-8,-8,-8] : [102,-34,-34,-34]});
     const req = new Request('https://local/api/mahjong/lesson?profile=' + rules.profile + '&minTai=' + rules.minTai + '&cap=' + rules.cap);
     const response = await mahjongRoute(req, {} as Env, () => { throw Error('unexpected room'); });
     expect(await response.json()).toEqual(steps);

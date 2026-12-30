@@ -186,12 +186,14 @@ function results(s) {
   const house = profileFor(g.rules);
   const draw = winner === null;
   const title = draw ? 'Wall exhausted' : esc(s.seats[winner].name) + ' wins';
-  const summary = draw ? 'A draw · No points exchanged'
-    : (from === null ? 'Self-draw' : 'Discard by ' + esc(s.seats[from].name)) + ' · ' + tai + ' ' + house.unit;
+  const payouts = g.payouts ?? [];
+  const summary = draw ? 'A draw · ' + (payouts.length ? 'Only instant payouts count' : 'No points exchanged')
+    : (from === null ? 'Self-draw' : esc(s.seats[from].name) + ' pays for the table') + ' · ' + tai + ' ' + house.unit;
   const rack = draw ? [] : [...g.players[winner].melds.flatMap(m => m.tiles), ...g.players[winner].hand];
   el('scores').innerHTML = `<p class="eyebrow">${house.name} · Hand ${g.handNumber}</p><h2>${title}</h2><p>${summary}</p>
     <div class="winning">${rack.map(tile).join('')}</div>
     <p>${items.map(it => esc(it.name) + ' +' + it.tai + ' ' + house.unit).join(' · ')}${items.reduce((n, it) => n + it.tai, 0) > tai ? ' · Capped' : ''}</p>
+    ${payouts.length ? `<p>Instant payouts: ${payouts.map(p => esc(s.seats[p.seat].name) + ' · ' + esc(p.name) + ' +' + 3 * p.each).join(', ')}</p>` : ''}
     <div class="rank"><span>Points</span><small>Hand</small><small>Table</small></div>
     ${s.seats.map((p, i) => `<div class="rank"><span>${esc(p.name)}</span><b>${signed(deltas[i])}</b><strong>${signed(p.score)}</strong></div>`).join('')}
     ${s.seat >= 0 && s.seat === s.host ? `<button id="next" class="cta" ${s.seats.some(p => !p.connected) ? 'disabled' : ''}>Next hand</button>

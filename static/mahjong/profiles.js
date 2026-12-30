@@ -7,7 +7,9 @@ const sg = {
   scoring: [
     'Earn 1 tai for each animal, your flower or season, a dragon set, your seat wind set or the round wind set. East is 1, South 2, West 3 and North 4. Your wind can score twice.',
     'All pong or a half flush earns 2. A full flush earns 4. Ping Hu earns 4 without bonuses, 1 with bonuses. It needs all runs, a non-scoring pair and a multiple wait when winning by discard.',
-    'Points double per tai up to the cap. On a discard the thrower pays twice the base, others pay once. All pay double on a self-draw or Thirteen Wonders. No side payments. A draw scores zero.',
+    'Limit hands reach the cap: Hidden treasure (four concealed triplets, self-drawn), Nine Gates, Four kongs, and a win on your own first draw before anyone makes a set. Eight flowers win at once.',
+    'Points double per tai up to the cap. The discarder pays for the whole table and the other two pay nothing. For example, at 3 tai the discarder pays 32. On a self-draw all three pay 16 each.',
+    'Instant payouts come from all three opponents, win or draw: cat and mouse, rooster and centipede, or both your seat flowers pay 2 each, or 4 each if dealt together. A kong pays 2 each, a concealed kong 4 each. A full set of flowers, seasons or animals pays 4 each.',
   ],
 };
 
