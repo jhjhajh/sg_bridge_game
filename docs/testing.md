@@ -64,6 +64,8 @@ The final repeat is the hand-layout suite, not every browser test in 2.5D.
 | Regicide live E2E | Hub links and legacy Bridge redirects; shared leaderboard entry points; dev login and seat authorization; seeded complete 1–4-player UI games with animations running; exact rule scenarios and their forecasts (real heal/draw counts, immunity, exact/fatal outcomes), named yield blocks, styled leave confirmation, desktop keys, reduced motion, spectators (signed-out link visitors watching the lobby or a running game, the 👁 count players see, sign-in back to the room, no auto-seat after a watched game until "Take a Seat"), reloads, results/ratings and stats filters |
 | Slow Leak rules and room | `tests/slowleak-engine.test.ts`: which pipes fit, water, when cracked pipes burst, wells, every tool, refills and the last lap, points, what each viewer may see, an even deal, and whole shifts played out from the legal moves. `tests/slowleak-room.test.ts` runs the real room in workerd: seats, host and removal, per-player frames, one move per turn from the right player on the board they saw, pointing and telling without spoiling a turn, points banked once, skipping, ending early, idle clean-up, reconnect and cold restart. Only a test subclass can read or replace stored state; the shipped room has no such door |
 | Slow Leak browser | `tests/ui/slowleak-ui.pw.js` uses a fake socket fed with views from the real engine: placing, turning and planning pipes, late or stale states, keyboard and dialogs, every tool, binning, telling and pointing, **Hide role** compared in words and pixels with a crew member's screen, new shifts that reuse ids, results, skipping, reconnect, takeover and missing rooms, watchers, reduced motion, and layouts from 320×568 to 1366×650 with 4 and 10 players. `tests/ui/slowleak-live.pw.js` uses a real local Worker with three signed-in players (one on an emulated touch phone) and a signed-out guest: hub tile to room, invite link, typed code and sign-in from the lobby; turns seen on every site; every raw frame of a shift checked against the account and role of whoever received it, so that no crew member or guest is sent roles, cracks, the deck, the spring or another player's view; reload and second-tab takeover; a whole shift to its results; points carried into the next shift and through an early end |
+| Mahjong rules and room | `tests/mahjong-engine.test.ts`, `mahjong-hk.test.ts` and `mahjong-lesson.test.ts`: walls, deals, bonuses, claims and their priority, robbing a kong, scoring, dealer rotation, private views and seeded bot games for both rulesets. `mahjong-room.test.ts` runs the real room in workerd: duplicate, stale and simultaneous actions, claim timeouts (including while Telegram hangs), nudges, votes and cold restart. `mahjong-stats.test.ts` and `mahjong-auth.test.ts` cover results in D1, identity and options |
+| Mahjong browser | `tests/ui/mahjong-live.pw.js`, `mahjong-profiles.pw.js` and `mahjong-lesson.pw.js`: a four-player room with a watcher, reconnect and touch; a known deal in each ruleset through claims, scoring and a vote; private practice and the guided hand |
 | Telegram local integration | Actual local webhook with captured outbound Bot API calls: `/newgame` choices/callbacks, acknowledgement before same-group room creation, unsupported/private selection rejection, faked commands, typed shortcuts, command registration, membership, lobby/start/result posts and separate group boards. No calls reach Telegram. |
 | Missing Tai Di schema | `0012_taidi.sql` deliberately skipped: gameplay still finishes, Tai Di board/stats stay empty and Bridge remains available |
 | Missing Regicide schema | `0011_regicide.sql` deliberately skipped: gameplay still finishes, Regicide board/stats stay empty and Bridge room creation/bot board remain available |
@@ -123,6 +125,9 @@ the `newgame`/`leaderboard`/`help` command menu. Static hub tiles and the typed
 | 4250 | Word Agents live rounds, marks, reconnect, rematch and second-tab takeover |
 | 4252 | Word Agents screenshot capture (`tests/ui/wordagents-capture.cjs`, not a suite) |
 | 4266 | Slow Leak live rooms, turns, takeover, results and next shift |
+| 4276 | Mahjong live room and private practice |
+| 4294 | Mahjong known deals for both rulesets |
+| 4295 | Mahjong guided hand |
 
 Keep these ports free and run one suite at a time. `tests/ui/live-worker.cjs`
 bundles the current checked-out Worker and assets, binds both room classes,
@@ -154,7 +159,7 @@ independent passes and attach the output. Accessibility-tree checks are not a
 substitute for manual screen-reader use; physical phones, Safari and real
 assistive technology remain release verification gaps until tested explicitly.
 
-`test:e2e` selects the live game/chat/identity/creator/Regicide/Tai Di/Connect 4/Slow Leak/Telegram suites
+`test:e2e` selects the live game/chat/identity/creator/Regicide/Tai Di/Connect 4/Slow Leak/Mahjong/Telegram suites
 plus related input checks; `test:ui` runs all Playwright files. Neither replaces
 the complete PR runner. Add focused rule/persistence checks alongside E2E for
 the affected game and shared paths. A new room class must also be registered
