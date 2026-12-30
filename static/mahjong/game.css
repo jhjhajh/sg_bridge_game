@@ -106,7 +106,10 @@ summary span { font-size:12px; color:var(--pale); font-weight:400; margin-left:4
 body>dialog { position:fixed; margin:auto; width:min(520px,95vw); max-height:90dvh; overflow-y:auto; padding:30px; background:#0c3531 }
 body>dialog::backdrop { background:#001312c4 }
 body>dialog h2 { padding-right:29px }
-#scores .eyebrow, #leader-profile, #guide-profile { padding-right:30px; letter-spacing:.18em }
+#leaders {padding:44px 8px 0}
+#leaders .lb-tab, #leaders .lb-season {min-height:40px}
+#leaders .lb-footer {font-size:13px;color:var(--pale)}
+#scores .eyebrow, #guide-profile { padding-right:30px; letter-spacing:.18em }
 body>dialog .close { position:absolute; top:8px; right:12px; width:44px; height:44px; color:var(--pale); background:none; border:0; font-size:28px; cursor:pointer }
 body>dialog input[type=checkbox] { vertical-align:middle; width:22px; height:22px; margin-right:8px; accent-color:var(--mint) }
 body>dialog p b { color:#fff3d8 }

@@ -167,7 +167,7 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   vote(south,'yes',token,east.view().revision);
   await poll(() => south.frames.some(f => f.type === 'error')).toBe(true);
   const before = await state();
-  for (const file of ['0001_users', '0017_mahjong']) {
+  for (const file of ['0001_users', '0017_mahjong', '0018_mahjong_ratings']) {
     const sql = await readFile('migrations/' + file + '.sql', 'utf8');
     for (const s of sql.replace(/--[^\n]*/g, '').split(';').map(x => x.trim()).filter(Boolean)) await db.prepare(s).run();
   }
@@ -176,6 +176,7 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   await tick();
   await poll(async () => (await state()).pending).toEqual([]);
   expect((await state()).game).toEqual(before.game);
+  expect(await db.prepare('SELECT COUNT(*) n FROM mahjong_rating_history').first('n')).toBe(4);
   expect(await db.prepare('SELECT SUM(games_played) FROM mahjong_stats').first('SUM(games_played)')).toBe(4);
   players.forEach(p => p.ws.close());
 }, 60_000);
@@ -183,7 +184,9 @@ it('keeps simultaneous replies private, times out only missing replies and retri
 it('lets a claim time out, and still saves the last result, while a Telegram lookup hangs', async () => {
   const { players, open, patch, state } = await start('SLOW');
   const [east, south] = players;
-  const sql = await readFile('migrations/0017_mahjong.sql', 'utf8');
+  const sql = (await Promise.all(['0017_mahjong','0018_mahjong_ratings'].map(
+    file => readFile('migrations/' + file + '.sql', 'utf8')
+  ))).join('\n');
   for (const s of sql.replace(/--[^\n]*/g, '').split(';').map(x => x.trim()).filter(Boolean)) await db.prepare(s).run();
   const lookups: string[] = [];
   let release = () => {};
@@ -216,6 +219,8 @@ it('lets a claim time out, and still saves the last result, while a Telegram loo
     await poll(async () => (await state()).pending).toEqual([]);
     const { results } = await db.prepare('SELECT scope, points FROM mahjong_stats WHERE telegram_id = 11').all();
     expect(results).toEqual([{ scope: '', points: 6 }]);
+    const ratings = await db.prepare('SELECT scope, rating_after FROM mahjong_rating_history WHERE telegram_id = 11').all();
+    expect(ratings.results).toEqual([{ scope: '', rating_after: 1006 }]);
   } finally {
     release();
     telegram = () => Response.json({ ok: false });

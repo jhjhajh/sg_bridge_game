@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/mahjong/table.css">
   <link rel="stylesheet" href="/mahjong/lesson.css">
   <script defer src="/fc-auth.js"></script>
+  <script defer src="/leaderboard.js"></script>
   <script type="module" src="/mahjong/game.js"></script>
 </head>
 <body>
@@ -103,11 +104,8 @@
     <button class="close" aria-label="Close">×</button>
     <div id="scores"></div>
   </dialog>
-  <dialog id="leaders">
+  <dialog id="leaders" aria-label="Leaderboard">
     <button class="close" aria-label="Close">×</button>
-    <p class="eyebrow" id="leader-profile"></p>
-    <h2>Leaderboard</h2>
-    <p>Net points from completed hands with four signed-in players. Each ruleset has its own leaderboard. Practice is unranked.</p>
     <div id="rankings"></div>
   </dialog>
   <dialog id="help">
@@ -119,6 +117,10 @@
       <label><input type="checkbox" id="mj-no-motion"> Reduce motion</label>
       <label><input type="checkbox" id="mj-contrast"> High contrast</label>
       <label><input type="checkbox" id="mj-no-labels"> Hide tile labels</label>
+    </details>
+    <details><summary>How ratings work</summary>
+      <p>You start at 1,000 in each ruleset. After a live hand, compare the points you earned or lost with each opponent. Finishing ahead of a stronger player helps more. Equal scores tie. A win against three equally rated players adds 6. Net points track your total separately.</p>
+      <p>Draws keep ratings unchanged. Practice, lessons and unfinished hands never count. A dash means no rated hand yet. Telegram group ratings are separate and require four verified members. Points have no cash value.</p>
     </details>
     <p>Your turn gets a reminder after 45 seconds. Take your time. Nothing plays automatically.</p>
     <p id="live-tips">After 60 seconds one seated opponent can nudge you in the room. Exit keeps your seat. Vote to end requires three explicit Yes votes out of four seats within one minute. Play continues. Voting waits during claims. Passing returns everyone to the lobby and resets table scores. The unfinished hand is unranked. Completed results stay.</p>

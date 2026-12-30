@@ -242,3 +242,22 @@ test('/newregicide: group room, membership-aware lobby, start and result posts, 
     await b.context.close();
   }
 });
+
+test('Mahjong group board shows separate ratings and points without private IDs', async () => {
+  const user = await login('Tiles <club>');
+  for (const [profile,scope,rating,points] of [
+    ['sg',String(GROUP),1006,24], ['hk',String(GROUP),994,-8], ['sg','',999,99],
+  ]) {
+    await worker.db.prepare('INSERT INTO mahjong_stats VALUES (?,?,?,1,?,0,?)')
+      .bind(profile,scope,user.telegramId,Number(points > 0),points).run();
+    await worker.db.prepare('INSERT INTO mahjong_rating_history VALUES (?,?,?,1,?,?,1000,?)')
+      .bind(profile,scope,user.telegramId,profile,points,rating).run();
+  }
+  const n = await command('/leaderboard');
+  await expect.poll(() => messages().length).toBe(n+1);
+  const board = messages().at(-1);
+  expect(board).toContain('Tiles &lt;club&gt; — 1006 · 24 pts');
+  expect(board).toContain('Tiles &lt;club&gt; — 994 · -8 pts');
+  expect(board).not.toContain('99 pts');
+  expect(board).not.toContain(String(user.telegramId));
+});

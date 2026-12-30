@@ -1,3 +1,4 @@
+import { ratingWrites } from './rating';
 import type { D1Database } from '@cloudflare/workers-types';
 
 /** Durable hand completion, constructed by the room from authenticated seats and engine output. */
@@ -17,9 +18,12 @@ export async function recordResult(db: D1Database, result: Completion): Promise<
   const { gameId, telegramIds, winner, deltas, groupId, memberIds } = result;
   if (telegramIds.length !== 4 || new Set(telegramIds).size !== 4 ||
       !telegramIds.every(id => Number.isSafeInteger(id) && id > 0)) return;
+  if (result.profile !== undefined && result.profile !== 'sg' && result.profile !== 'hk') {
+    throw new Error('Invalid Mahjong profile');
+  }
   if (!gameId || deltas.length !== 4 || !deltas.every(Number.isSafeInteger) ||
       deltas.reduce((sum, n) => sum + n, 0) !== 0 ||
-      (winner === null ? deltas.some(n => n !== 0) : !(deltas[winner] > 0))) {
+      (winner === null ? deltas.some(n => n !== 0) : !Number.isInteger(winner) || !(deltas[winner] > 0) || deltas.some((v,i) => i !== winner && v > 0))) {
     throw new Error('Invalid Mahjong completion');
   }
 
@@ -39,11 +43,31 @@ export async function recordResult(db: D1Database, result: Completion): Promise<
   statements.push(db.prepare(
     'INSERT INTO mahjong_games (game_id, played_at) VALUES (?, unixepoch()) ON CONFLICT(game_id) DO NOTHING',
   ).bind(gameId));
-  await db.batch(statements);
+  // Keep verified group points even when a guest is not a group member.
+  // Only complete four-member fields enter the independent group rating pool.
+  const scopes = [GLOBAL];
+  if (groupId && telegramIds.every(id => memberIds?.includes(id))) scopes.push(groupId);
+  if (winner === null) {
+    await db.batch(statements);
+    return;
+  }
+  for (let attempt = 0; ; attempt++) {
+    const writes = await Promise.all(scopes.map(scope => ratingWrites(db, result, scope)));
+    try {
+      await db.batch([...writes.flat(), ...statements]);
+      return;
+    } catch (error) {
+      // Another room settled a shared player after the snapshot. The unique
+      // version rolled back the whole batch. Recompute against fresh ratings.
+      // The room keeps the durable pending hand if contention persists.
+      if (attempt >= 4 || !String(error).includes('UNIQUE constraint failed: mahjong_rating_history.profile')) throw error;
+    }
+  }
 }
 
 export interface Entry {
   rank: number;
+  elo: number | null;
   displayName: string;
   gamesPlayed: number;
   wins: number;
@@ -58,16 +82,20 @@ export async function leaderboard(
   // Preserve tied ranks across the cutoff. Identify the caller in SQL so
   // Telegram IDs never need to leave D1, even for identical display names.
   const { results } = await db.prepare(
-    `WITH ranked AS (
-       SELECT u.display_name AS displayName, s.games_played AS gamesPlayed, s.wins, s.draws, s.points,
-              RANK() OVER (ORDER BY s.points DESC) AS rank,
-              ROW_NUMBER() OVER (ORDER BY s.points DESC, s.telegram_id) AS pos,
+    `WITH scored AS (
+       SELECT s.*, CAST(ROUND((SELECT rating_after FROM mahjong_rating_history h
+         WHERE h.profile=s.profile AND h.scope=s.scope AND h.telegram_id=s.telegram_id
+         ORDER BY version DESC LIMIT 1)) AS INTEGER) AS elo
+       FROM mahjong_stats s WHERE s.scope = ? AND s.profile = ?
+     ), ranked AS (
+       SELECT u.display_name AS displayName, s.games_played AS gamesPlayed, s.wins, s.draws, s.points, s.elo,
+              RANK() OVER (ORDER BY s.elo DESC, CASE WHEN s.elo IS NULL THEN s.points END DESC) AS rank,
+              ROW_NUMBER() OVER (ORDER BY s.elo DESC, s.points DESC, s.telegram_id) AS pos,
               s.telegram_id = ? AS mine
-       FROM mahjong_stats s JOIN users u ON u.telegram_id = s.telegram_id
-       WHERE s.scope = ? AND s.profile = ?
+       FROM scored s JOIN users u ON u.telegram_id = s.telegram_id
      )
-     SELECT displayName, gamesPlayed, wins, draws, points, rank
+     SELECT displayName, gamesPlayed, wins, draws, points, elo, rank
      FROM ranked WHERE pos <= ? OR mine ORDER BY pos`,
-  ).bind(telegramId ?? null, groupId ?? GLOBAL, profile, limit).all<Entry>();
+  ).bind(groupId ?? GLOBAL, profile, telegramId ?? null, limit).all<Entry>();
   return { top: results.slice(0, limit), me: results[limit] ?? null };
 }

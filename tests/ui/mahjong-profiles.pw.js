@@ -195,6 +195,8 @@ for (const [profile, minTai, cap, tai, deltas] of [
       ).bind(profile).first('n')).toBe(4);
       const board = await (await fetch(worker.origin + '/api/mahjong/leaderboard?profile=' + profile)).json();
       expect(board.top).toHaveLength(4);
+      expect(board.top[0]).toMatchObject({displayName:'Lin',elo:1006});
+      expect(JSON.stringify(board)).not.toMatch(/telegram_id|game_id|token|rating_before/);
       expect(players.map(name => board.top.find(row => row.displayName === name)?.points)).toEqual(deltas);
       await capture(page, 'settlement');
       await page.locator('#next').click();
@@ -249,6 +251,17 @@ for (const [profile, minTai, cap, tai, deltas] of [
       await enterHub(page, profile);
       await page.locator('#board').click();
       await check(page.locator('#rankings')).toContainText('Lin');
+      await check(page.locator('#rankings .lb-elo').first()).toHaveText('1006');
+      await capture(page, 'ratings-desktop');
+      await phone.goto(worker.origin+'/');
+      await phone.getByRole('link',{name:/Play Mahjong/}).tap();
+      await phone.selectOption('#profile-select',profile);
+      await phone.locator('#board').tap();
+      await check(phone.locator('#rankings .lb-elo').first()).toHaveText('1006');
+      await check(phone.locator('#rankings .lb-stats').first()).toContainText(deltas[0]+' pts');
+      await check(phone.locator('[data-mahjong-profile="'+profile+'"]')).toHaveAttribute('aria-pressed','true');
+      expect(await phone.locator('#leaders').evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+      await capture(phone, 'ratings-phone');
       await page.locator('#leaders .close').click();
       await page.locator('#practice').click();
       await check(page.locator('.mj-discard')).toBeVisible();
@@ -270,7 +283,10 @@ for (const [profile, minTai, cap, tai, deltas] of [
       await page.locator('.lb-tab[data-game="mahjong"]').click();
       await page.locator('[data-mahjong-profile="' + profile + '"]').click();
       const lin = page.locator('.lb-row').filter({ hasText: players[0] });
-      await check(lin.locator('.lb-elo')).toHaveText(String(deltas[0]));
+      await check(lin.locator('.lb-elo')).toHaveText('1006');
+      await check(lin.locator('.lb-stats')).toContainText(deltas[0]+' pts');
+      expect(await worker.db.prepare('SELECT COUNT(*) n FROM mahjong_rating_history WHERE profile=?')
+        .bind(profile).first('n')).toBe(4);
       for (const c of clients) expect(c.errors).toEqual([]);
     } finally {
       for (const c of clients) c.ws?.close();

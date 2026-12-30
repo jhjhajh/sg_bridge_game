@@ -80,22 +80,10 @@ el('reset').onclick = () => {
     if (confirm('Abandon game? This ends private practice and clears this table’s points. No ranked scores change.')) send('abandon');
   }
 };
-el('board').onclick = async () => {
-  const rules = options();
-  el('leader-profile').textContent = profileFor(rules).name;
+el('board').onclick = () => {
   el('leaders').showModal();
   el('rankings').textContent = 'Loading…';
-  try {
-    const res = await fetch('/api/mahjong/leaderboard?profile=' + rules.profile, { headers: headers() });
-    if (!res.ok) throw Error();
-    const { top, me } = await res.json();
-    if (options().profile !== rules.profile) return;
-    el('rankings').innerHTML = [...top, ...(me ? [{ ...me, displayName: 'You' }] : [])].map(e =>
-      `<div class="rank"><b>#${e.rank}</b><span>${esc(e.displayName)}<small>${e.wins} won · ${e.draws} drawn · ${e.gamesPlayed} played</small></span><strong>${signed(e.points)}</strong></div>`
-    ).join('') || 'No completed live hands yet.';
-  } catch {
-    if (options().profile === rules.profile) el('rankings').textContent = 'Leaderboard unavailable. Try again later.';
-  }
+  window.FunLeaderboard.mount(el('rankings'), { game: 'mahjong', mahjongProfile: options().profile });
 };
 
 function headers() {
