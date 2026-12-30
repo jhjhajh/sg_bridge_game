@@ -232,13 +232,14 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
     case 'newmahjong': {
       await upsertGroup(env.DB, cmd.chatId, groupName);
       const hk = cmd.mahjongProfile === 'hk';
+      const ruleset = hk ? 'Hong Kong Old Style' : 'Singapore';
       const code = await createMahjongRoom(env, generateRoomCode, {
         groupId: cmd.chatId, groupName,
         rules: hk ? { profile: 'hk', minTai: 3, cap: 13 } : { profile: 'sg', minTai: 1, cap: 5 },
       });
       await sendMessage(token, cmd.chatId, code
-        ? `🀄 ${who} started ${hk ? 'Hong Kong Old Style' : 'Singapore'} Mahjong (4 players)!\nJoin → ${origin}/mahjong/#${code}`
-        : 'Could not start Singapore Mahjong. Please try again.');
+        ? `🀄 ${who} started ${ruleset} Mahjong (4 players)!\nJoin → ${origin}/mahjong/#${code}`
+        : `Could not start ${ruleset} Mahjong. Please try again.`);
       return;
     }
     case 'newsixnimmt': {

@@ -97,6 +97,7 @@ Open the localhost URL printed by Wrangler (normally port 8787):
 | `/taidi/?view=stats` | Tai Di statistics |
 | `/omok/` | Omok home, practice and multiplayer rooms |
 | `/omok/?view=stats` | Separate Omok statistics |
+| `/mahjong/` | Mahjong home, guided hand, bot practice and four-player rooms |
 | `/slowleak/` | Slow Leak home and rooms (three players needed to start) |
 
 Create a room after signing in and open another browser context to join as

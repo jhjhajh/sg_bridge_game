@@ -8,9 +8,9 @@ sentence. Hostnames stay lowercase (`funcentral.vocs.io`).
 - `src/index.ts` is the shared Cloudflare Worker router; `src/games.ts` is the
   typed available-games catalog used by Telegram choices.
 - Bridge retains `src/bridge.ts`, `src/game-room.ts` and related root modules.
-  Regicide is namespaced under `src/regicide/`, Tai Di under `src/taidi/`, Connect 4 under `src/connect4/`, Omok under `src/omok/`, Word Agents under `src/wordagents/` and Slow Leak under `src/slowleak/`, each with its own room class.
+  Regicide is namespaced under `src/regicide/`, Tai Di under `src/taidi/`, Connect 4 under `src/connect4/`, Omok under `src/omok/`, Word Agents under `src/wordagents/`, Slow Leak under `src/slowleak/` and Mahjong under `src/mahjong/`, each with its own room class.
 - `static/index.html` is the hub at `/`; pages live in `static/bridge/`,
-  `static/regicide/`, `static/taidi/`, `static/connect4/`, `static/omok/`, `static/wordagents/` and `static/slowleak/`. Bridge's established client assets remain at the root
+  `static/regicide/`, `static/taidi/`, `static/connect4/`, `static/omok/`, `static/wordagents/`, `static/slowleak/` and `static/mahjong/`. Bridge's established client assets remain at the root
   of `static/`; `/style.css` is shared across the hub and games.
 - Shared auth/profile storage does not merge game ratings. Keep existing
   Bridge API URLs and `/#ROOM` redirects compatible.
@@ -19,7 +19,8 @@ sentence. Hostnames stay lowercase (`funcentral.vocs.io`).
   stats tables. Update the catalog, static hub tiles and local test harnesses.
 - `/newgame` is an inline game chooser, not a Bridge alias. Typed
   `/newbridge`, `/newregicide`, `/newregicidegame`, `/newtaidi`, `/newtaidigame`,
-  `/newconnect4`, `/newconnect4game`, `/newslowleak` and `/newslowleakgame` remain supported;
+  `/newconnect4`, `/newconnect4game`, `/newslowleak`, `/newslowleakgame`,
+  `/newmahjong` (add `hk` for Hong Kong Old Style) and `/newmahjonggame` remain supported;
   the registered command menu is `newgame`, `leaderboard`, `help`.
 - See `docs/architecture.md` for the extension checklist, `docs/README.md`
   for current guides and historical evidence, and `CLAUDE.md` for code notes.

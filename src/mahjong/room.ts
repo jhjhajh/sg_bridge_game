@@ -43,7 +43,16 @@ const TTL = 30 * 60_000;
 const CLAIM_MS = 15_000;
 const NUDGE_MS = 60_000;
 const BOT_MS = 850;
+// Well inside the claim window, which shares the alarm that makes the lookup.
+const LOOKUP_MS = 5_000;
 const seatFor = (p: Person, bot = false): Seat => ({ ...p, bot, score: 0 });
+/** Unknown after LOOKUP_MS counts as "not a member", like any other failed lookup. */
+async function inGroup(token: string, group: string, id: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const late = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), LOOKUP_MS); });
+  try { return await Promise.race([isChatMember(token, group, id), late]); }
+  finally { clearTimeout(timer); }
+}
 const member = (id: string) => /^tg_[1-9]\d*$/.test(id);
 
 function deal(state: State) {
@@ -325,11 +334,12 @@ export class MahjongRoom extends DurableObject<Env> {
     if (!completion) return;
     // Never hold the game lock across external I/O. A retry sees the same
     // completion key, and the acknowledgement only removes its own hand.
+    // The alarm cannot fire again until this returns, so the lookup is bounded.
     try {
       const group = completion.groupId;
       if (group) {
         const verified = await Promise.all(completion.telegramIds.map(id =>
-          isChatMember(this.env.TELEGRAM_BOT_TOKEN, group, id)));
+          inGroup(this.env.TELEGRAM_BOT_TOKEN, group, id)));
         completion.memberIds = completion.telegramIds.filter((_, i) => verified[i]);
       }
       await recordResult(this.env.DB, completion);

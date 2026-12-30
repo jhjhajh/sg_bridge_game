@@ -34,12 +34,15 @@ let mf: Miniflare;
 let db: Awaited<ReturnType<Miniflare['getD1Database']>>;
 let rooms: Awaited<ReturnType<Miniflare['getDurableObjectNamespace']>>;
 let storage: string;
+// Bot API calls end here. A test can hold them open to stand in for a hung Telegram.
+let telegram: (request: { url: string }) => any = () => Response.json({ ok: false });
 async function boot() {
   const bundle = await build({ stdin: { contents: entry, resolveDir: process.cwd() }, bundle: true, write: false,
     format: 'esm', platform: 'neutral', external: ['cloudflare:*'] });
   mf = new Miniflare(convertV4MiniflareOptions({
     resourcePersistencePath: storage, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2024-12-01',
     compatibilityFlags: ['nodejs_compat'], d1Databases: ['DB'],
+    bindings: { TELEGRAM_BOT_TOKEN: 'test-token' }, outboundService: (request: any) => telegram(request),
     durableObjects: { ROOM: { className: 'TestRoom', useSQLite: true } },
   }));
   await mf.ready;
@@ -175,6 +178,49 @@ it('keeps simultaneous replies private, times out only missing replies and retri
   expect((await state()).game).toEqual(before.game);
   expect(await db.prepare('SELECT SUM(games_played) FROM mahjong_stats').first('SUM(games_played)')).toBe(4);
   players.forEach(p => p.ws.close());
+}, 60_000);
+
+it('lets a claim time out, and still saves the last result, while a Telegram lookup hangs', async () => {
+  const { players, open, patch, state } = await start('SLOW');
+  const [east, south] = players;
+  const sql = await readFile('migrations/0017_mahjong.sql', 'utf8');
+  for (const s of sql.replace(/--[^\n]*/g, '').split(';').map(x => x.trim()).filter(Boolean)) await db.prepare(s).run();
+  const lookups: string[] = [];
+  let release = () => {};
+  const held = new Promise<void>(resolve => { release = resolve; });
+  telegram = async request => {
+    lookups.push(request.url.split('/').pop()!);
+    await held;
+    return Response.json({ ok: true, result: { status: 'member' } });
+  };
+  try {
+    // The previous hand's result is waiting. Joining saves, which arms the real alarm.
+    const { game } = await state();
+    game.players[0].hand = [4];
+    game.players[1].hand = [2, 3, 8];
+    game.players[2].hand = [27, 28, 29];
+    game.players[3].hand = [30, 31, 32];
+    const group = '-100777';
+    await patch({ game, retryAt: Date.now(), pending: [{
+      gameId: 'slow-telegram', profile: 'sg', telegramIds: [11, 12, 13, 14], winner: 0, deltas: [6, -2, -2, -2], groupId: group,
+    }] });
+    const guest = await open('guest_1');
+    await poll(() => lookups.length).toBe(4);
+    east.send('play', { type: 'discard', tile: 4 });
+    await poll(() => south.view().game.phase).toBe('claim');
+    await patch({ claimUntil: Date.now() + 500 });
+    guest.ws.close();
+    // Nobody answers. Telegram is still silent, yet play moves on.
+    await poll(() => south.view().game.phase).toBe('turn');
+    expect(south.view().game.turn).toBe(1);
+    await poll(async () => (await state()).pending).toEqual([]);
+    const { results } = await db.prepare('SELECT scope, points FROM mahjong_stats WHERE telegram_id = 11').all();
+    expect(results).toEqual([{ scope: '', points: 6 }]);
+  } finally {
+    release();
+    telegram = () => Response.json({ ok: false });
+    players.forEach(p => p.ws.close());
+  }
 }, 60_000);
 
 for (const profile of ['sg','hk']) it(profile + ' permits one private nudge per idle turn and protects active hands', async () => {
