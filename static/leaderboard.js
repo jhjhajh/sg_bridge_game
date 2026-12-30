@@ -37,7 +37,8 @@ window.FunLeaderboard = (() => {
     const row = (e, me) => `<div class="lb-row${me ? ' lb-me' : ''}">
       <span class="lb-rank">${me ? `#${e.rank}` : (medals[e.rank - 1] || `#${e.rank}`)}</span>
       <span class="lb-name">${me ? 'You' : esc(e.displayName)}</span>
-      <span class="lb-elo">${game === 'mahjong' ? (e.elo ?? '—') : e.elo}${e.provisional ? '<span class="lb-provisional" title="Provisional: fewer than 20 rated games this season">P</span>' : ''}</span>
+      ${game === 'mahjong' ? `<span style="text-align:right"><span class="lb-elo">${esc(e.elo ?? '—')}</span><br><small>${esc(e.ratedHands ?? 0)} rated</small></span>` :
+      `<span class="lb-elo">${e.elo}${e.provisional ? '<span class="lb-provisional" title="Provisional: fewer than 20 rated games this season">P</span>' : ''}</span>`}
       <span class="lb-stats">${game === 'mahjong' ? esc(e.points) + ' pts<br>' : ''}${esc(GAMES[game].stats(e))}</span>
     </div>`;
     let html = data.top.map((e) => row(e, false)).join('');

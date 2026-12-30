@@ -49,13 +49,13 @@ describe('Mahjong hand results (local D1)', { timeout: 30000 }, () => {
     await recordResult(db, { ...win('A'), memberIds: [2, 4], winner: 1, deltas: [-2, 8, -2, -4] });
     const { top, me } = await leaderboard(db);
     expect(top).toEqual([
-      { rank: 1, displayName: 'Ann', wins: 2, draws: 1, gamesPlayed: 3, points: 16, elo: 1012 },
-      { rank: 2, displayName: 'Sam', wins: 0, draws: 1, gamesPlayed: 3, points: -4, elo: 1000 },
-      { rank: 2, displayName: 'Sam', wins: 0, draws: 1, gamesPlayed: 3, points: -4, elo: 1000 },
-      { rank: 4, displayName: 'Dee', wins: 0, draws: 1, gamesPlayed: 3, points: -8, elo: 988 },
+      { rank: 1, displayName: 'Ann', wins: 2, draws: 1, gamesPlayed: 3, ratedHands: 2, points: 16, elo: 1012 },
+      { rank: 2, displayName: 'Sam', wins: 0, draws: 1, gamesPlayed: 3, ratedHands: 2, points: -4, elo: 1000 },
+      { rank: 2, displayName: 'Sam', wins: 0, draws: 1, gamesPlayed: 3, ratedHands: 2, points: -4, elo: 1000 },
+      { rank: 4, displayName: 'Dee', wins: 0, draws: 1, gamesPlayed: 3, ratedHands: 2, points: -8, elo: 988 },
     ]);
     expect(me).toBeNull();
-    expect((await leaderboard(db, undefined, 5, '-100')).top).toEqual([top[0], top[2]].map(row => ({ ...row, elo: null })));
+    expect((await leaderboard(db, undefined, 5, '-100')).top).toEqual([top[0], top[2]].map(row => ({ ...row, elo: null, ratedHands: 0 })));
     expect((await leaderboard(db, undefined, 5, '-101')).top).toEqual([]);
     expect(await db.prepare('SELECT SUM(games_played) AS total FROM users').first('total')).toBe(0);
     expect(await db.prepare('SELECT COUNT(*) AS n FROM mahjong_games').first('n')).toBe(3);
@@ -77,7 +77,7 @@ describe('Mahjong hand results (local D1)', { timeout: 30000 }, () => {
     await recordResult(db, win('same'));
     expect((await leaderboard(db, 2, 2)).me).toBeNull();
     expect((await leaderboard(db, 3, 2)).me).toEqual({
-      rank: 2, displayName: 'Sam', wins: 0, draws: 0, gamesPlayed: 1, points: -2, elo: 1000,
+      rank: 2, displayName: 'Sam', wins: 0, draws: 0, gamesPlayed: 1, ratedHands: 1, points: -2, elo: 1000,
     });
     await db.prepare("UPDATE users SET display_name = 'New' WHERE telegram_id = 3").run();
     expect((await leaderboard(db, 3, 2)).me?.displayName).toBe('New');
@@ -121,14 +121,16 @@ describe('Mahjong hand results (local D1)', { timeout: 30000 }, () => {
   });
 
   it('does not backfill old games or move ratings on draws, including unequal fields', async () => {
+    // Recreate the pre-rating state inside this empty, disposable Miniflare DB.
+    await db.prepare('DROP TABLE mahjong_rating_history').run();
     await db.prepare("INSERT INTO mahjong_stats VALUES ('sg','',1,2,1,0,8)").run();
     await db.prepare("INSERT INTO mahjong_games VALUES ('old',1)").run();
     await migrate('0018_mahjong_ratings');
     await recordResult(db,win('old'));
-    expect((await leaderboard(db)).top[0]).toMatchObject({elo:null,points:8,gamesPlayed:2});
+    expect((await leaderboard(db)).top[0]).toMatchObject({elo:null,ratedHands:0,points:8,gamesPlayed:2,wins:1});
     await recordResult(db,win('new'));
     await recordResult(db,{...win('draw'),winner:null,deltas:[0,0,0,0]});
-    expect((await leaderboard(db)).top[0]).toMatchObject({elo:1006,points:16,gamesPlayed:4});
+    expect((await leaderboard(db)).top[0]).toMatchObject({elo:1006,ratedHands:1,points:16,gamesPlayed:4,wins:2});
     expect(await db.prepare('SELECT COUNT(*) n FROM mahjong_rating_history').first('n')).toBe(4);
   });
 

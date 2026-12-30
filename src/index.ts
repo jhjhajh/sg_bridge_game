@@ -303,7 +303,7 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
         ? omok.map((e, i) => `${rank(i)} ${escapeHtml(e.displayName)} — ${e.rating} (${e.wins}W / ${e.draws}D / ${e.gamesPlayed}G)`).join('\n')
         : '<i>No games yet — /newomok</i>';
       const mahjongRows = (rows: typeof mahjong, suffix = '') => rows.length
-        ? rows.map(e => `${rank(e.rank - 1)} ${escapeHtml(e.displayName)} — ${e.elo ?? 'Unrated'} · ${e.points} pts (${e.wins}W / ${e.gamesPlayed}G)`).join('\n')
+        ? rows.map(e => `${rank(e.rank - 1)} ${escapeHtml(e.displayName)} — ${e.elo ?? 'Unrated'} · ${e.points} pts (${e.wins}W / ${e.gamesPlayed}G · ${e.ratedHands} rated)`).join('\n')
         : `<i>No games yet — /newmahjong${suffix}</i>`;
       // Name the season only once there is more than one.
       const bridgeTitle = startedSeasons(bridgeNow(env)).length > 1 ? `Bridge · ${bridgeSeason.name}` : 'Bridge';

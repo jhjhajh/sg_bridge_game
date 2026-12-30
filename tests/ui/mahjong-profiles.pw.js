@@ -195,7 +195,7 @@ for (const [profile, minTai, cap, tai, deltas] of [
       ).bind(profile).first('n')).toBe(4);
       const board = await (await fetch(worker.origin + '/api/mahjong/leaderboard?profile=' + profile)).json();
       expect(board.top).toHaveLength(4);
-      expect(board.top[0]).toMatchObject({displayName:'Lin',elo:1006});
+      expect(board.top[0]).toMatchObject({displayName:'Lin',elo:1006,ratedHands:1});
       expect(JSON.stringify(board)).not.toMatch(/telegram_id|game_id|token|rating_before/);
       expect(players.map(name => board.top.find(row => row.displayName === name)?.points)).toEqual(deltas);
       await capture(page, 'settlement');
@@ -261,6 +261,7 @@ for (const [profile, minTai, cap, tai, deltas] of [
       await check(phone.locator('#rankings .lb-stats').first()).toContainText(deltas[0]+' pts');
       await check(phone.locator('[data-mahjong-profile="'+profile+'"]')).toHaveAttribute('aria-pressed','true');
       expect(await phone.locator('#leaders').evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+      await check(phone.locator('#rankings .lb-row').first()).toContainText('1 rated');
       await capture(phone, 'ratings-phone');
       await page.locator('#leaders .close').click();
       await page.locator('#practice').click();

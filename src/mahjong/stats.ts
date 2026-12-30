@@ -68,6 +68,7 @@ export async function recordResult(db: D1Database, result: Completion): Promise<
 export interface Entry {
   rank: number;
   elo: number | null;
+  ratedHands: number;
   displayName: string;
   gamesPlayed: number;
   wins: number;
@@ -83,18 +84,21 @@ export async function leaderboard(
   // Telegram IDs never need to leave D1, even for identical display names.
   const { results } = await db.prepare(
     `WITH scored AS (
-       SELECT s.*, CAST(ROUND((SELECT rating_after FROM mahjong_rating_history h
-         WHERE h.profile=s.profile AND h.scope=s.scope AND h.telegram_id=s.telegram_id
-         ORDER BY version DESC LIMIT 1)) AS INTEGER) AS elo
-       FROM mahjong_stats s WHERE s.scope = ? AND s.profile = ?
+       SELECT s.*, CAST(ROUND(h.rating_after) AS INTEGER) AS elo, COALESCE(h.version,0) AS ratedHands
+       FROM mahjong_stats s
+       LEFT JOIN mahjong_rating_history h ON h.profile=s.profile AND h.scope=s.scope
+         AND h.telegram_id=s.telegram_id AND h.version=(
+           SELECT MAX(v.version) FROM mahjong_rating_history v
+           WHERE v.profile=s.profile AND v.scope=s.scope AND v.telegram_id=s.telegram_id)
+       WHERE s.scope = ? AND s.profile = ?
      ), ranked AS (
-       SELECT u.display_name AS displayName, s.games_played AS gamesPlayed, s.wins, s.draws, s.points, s.elo,
+       SELECT u.display_name AS displayName, s.games_played AS gamesPlayed, s.wins, s.draws, s.points, s.elo, s.ratedHands,
               RANK() OVER (ORDER BY s.elo DESC, CASE WHEN s.elo IS NULL THEN s.points END DESC) AS rank,
               ROW_NUMBER() OVER (ORDER BY s.elo DESC, s.points DESC, s.telegram_id) AS pos,
               s.telegram_id = ? AS mine
        FROM scored s JOIN users u ON u.telegram_id = s.telegram_id
      )
-     SELECT displayName, gamesPlayed, wins, draws, points, elo, rank
+     SELECT displayName, gamesPlayed, wins, draws, points, elo, ratedHands, rank
      FROM ranked WHERE pos <= ? OR mine ORDER BY pos`,
   ).bind(groupId ?? GLOBAL, profile, telegramId ?? null, limit).all<Entry>();
   return { top: results.slice(0, limit), me: results[limit] ?? null };

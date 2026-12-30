@@ -256,7 +256,7 @@ test('Mahjong group board shows separate ratings and points without private IDs'
   const n = await command('/leaderboard');
   await expect.poll(() => messages().length).toBe(n+1);
   const board = messages().at(-1);
-  expect(board).toContain('Tiles &lt;club&gt; — 1006 · 24 pts');
+  expect(board).toContain('Tiles &lt;club&gt; — 1006 · 24 pts (1W / 1G · 1 rated)');
   expect(board).toContain('Tiles &lt;club&gt; — 994 · -8 pts');
   expect(board).not.toContain('99 pts');
   expect(board).not.toContain(String(user.telegramId));
