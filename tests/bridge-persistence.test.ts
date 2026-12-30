@@ -41,7 +41,8 @@ async function playLastCard(roomName: string) {
   return { room, ws };
 }
 
-describe('Bridge hand completion persistence', () => {
+// Every test starts its own local server, which can take more than Vitest's default 5 s.
+describe('Bridge hand completion persistence', { timeout: 30_000 }, () => {
   it('records a finished hand once, with legacy stats, logs, shadow trial and one group post', async () => {
     harness = await createBridgeHarness();
     const { room, ws } = await playLastCard('FINISH');

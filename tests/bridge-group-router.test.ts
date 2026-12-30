@@ -12,12 +12,15 @@ vi.mock('../src/connect4/room', () => ({ Connect4Room: class {} }));
 vi.mock('../src/omok/room', () => ({ OmokRoom: class {} }));
 vi.mock('../src/wordagents/room', () => ({ WordAgentsRoom: class {} }));
 vi.mock('../src/flip7/room', () => ({ Flip7Room: class {} }));
+vi.mock('../src/mahjong/room', () => ({ MahjongRoom: class {} }));
 vi.mock('../src/sixnimmt/room', () => ({ SixNimmtRoom: class {} }));
+vi.mock('../src/slowleak/room', () => ({ SlowLeakRoom: class {} }));
 
 import worker from '../src/index';
 
 const JWT_SECRET = 'bridge-group-test-only';
 const GROUP = '-100555';
+const WEBHOOK_SECRET = 'webhook-test-only';
 const token = () => signJwt({ sub: '42', name: 'Signed Name', exp: Math.floor(Date.now() / 1000) + 3600 }, JWT_SECRET);
 
 let memberStatus: string;
@@ -39,8 +42,8 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 async function post(path: string, body: unknown, { signedIn = false, profile = null as string | null } = {}) {
   const env = {
-    JWT_SECRET, TELEGRAM_BOT_TOKEN: 'test-token',
-    DB: { prepare: () => ({ bind: () => ({ first: async () => (profile === null ? null : { telegram_id: 42, display_name: profile }) }) }) },
+    JWT_SECRET, TELEGRAM_BOT_TOKEN: 'test-token', TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET,
+    DB: { prepare: () => ({ bind: () => ({ run: async () => ({}), first: async () => (profile === null ? null : { telegram_id: 42, display_name: profile }) }) }) },
     GAME_ROOM: { getByName: (room: string) => ({
       fetch: async (request: Request) => {
         const path = new URL(request.url).pathname;
@@ -48,15 +51,24 @@ async function post(path: string, body: unknown, { signedIn = false, profile = n
         return roomReply(path);
       },
     }) },
+    MAHJONG_ROOM: { getByName: () => ({ fetch: async () => new Response('Occupied', { status: 409 }) }) },
   } as unknown as Env;
   const ctx = { waitUntil: (p: Promise<unknown>) => { pending.push(p); }, passThroughOnException() {} } as unknown as ExecutionContext;
-  const headers = signedIn ? { Authorization: `Bearer ${await token()}` } : undefined;
+  // Telegram sends its own header with each update; the other routes ignore it.
+  const headers = { 'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET, ...(signedIn ? { Authorization: `Bearer ${await token()}` } : {}) };
   const response = await (worker as unknown as { fetch(r: Request, e: Env, c: ExecutionContext): Promise<Response> })
     .fetch(new Request(`https://funcentral.test${path}`, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) }), env, ctx);
   await Promise.all(pending);
-  return { status: response.status, body: await response.json() as { roomCode?: string; error?: string } };
+  return { status: response.status, body: await response.json().catch(() => ({})) as { roomCode?: string; error?: string } };
 }
 const posts = () => botCalls.filter((c) => c.method === 'sendMessage');
+
+describe('/newmahjong', () => {
+  it.each([['/newmahjong', 'Singapore'], ['/newmahjong hk', 'Hong Kong Old Style']])('%s names its own ruleset when no room can be made', async (text, ruleset) => {
+    await post('/api/telegram', { message: { chat: { id: Number(GROUP), type: 'supergroup', title: 'Card Club' }, from: { id: 42 }, text } });
+    expect(posts().map((c) => c.body.text)).toEqual([`Could not start ${ruleset} Mahjong. Please try again.`]);
+  });
+});
 
 describe('POST /api/create', () => {
   it.each(['', 'null', '{}', '[]', '7', 'not json', '{"groupId":null}'])('creates an unlinked room for anyone: %s', async (body) => {

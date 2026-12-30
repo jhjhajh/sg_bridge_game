@@ -266,6 +266,28 @@ would provide a same-class rollback target for a later game activation.
 Confirm an existing Bridge room survives the code-update window and can
 reconnect before calling the release complete.
 
+### Slow Leak (`v9` Durable Object, no SQL)
+
+Slow Leak adds the `SLOWLEAK_ROOM` binding and `SlowLeakRoom` class with an
+appended `v9` SQLite class migration, applied by the normal Workers Builds
+deployment. It is casual and unrated: there is **no D1 migration**, no secret
+or setting to add, and no change to existing tables, ratings or leaderboards.
+Verify the target has not already used `v9` before deploying; the rollback
+limits above apply to this class too. After rollout, start a shift with three
+players, confirm that only the saboteur sees cracked pipes and that a refresh
+keeps the seat, and pick Slow Leak from `/newgame` in a group.
+
+### Mahjong (`0017` SQL and `v11` Durable Object)
+
+`0017_mahjong.sql` adds `mahjong_games`, `mahjong_stats` and one index, using
+`CREATE … IF NOT EXISTS`; it touches no existing data. Apply it as the separate
+controlled D1 step **before** merging. Without it hands still play, but results
+wait in each room and retry every minute, and the boards stay empty.
+`MAHJONG_ROOM`/`MahjongRoom` uses the appended `v11` SQLite class migration,
+applied by Workers Builds. `v10` is skipped: a tag listed before one that is
+already deployed never runs, so later classes need `v12` or higher. No secret or
+setting is needed. See [Mahjong](mahjong.md#release).
+
 ### Tai Di migration (inspect current pending list)
 
 `0012_taidi.sql` creates four Tai Di tables (`taidi_ratings`, `taidi_games`,

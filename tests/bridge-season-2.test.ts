@@ -37,7 +37,8 @@ async function finishSeason2Hand(roomName: string, state = nearFinalState({ seas
   return after;
 }
 
-describe('Bridge Season 2', () => {
+// Every test starts its own local server, which can take more than Vitest's default 5 s.
+describe('Bridge Season 2', { timeout: 30_000 }, () => {
   it('matches the migration row to the code schedule', async () => {
     harness = await createBridgeHarness();
     expect(await all('SELECT season_id, name, rating_system, status, started_at FROM bridge_seasons ORDER BY season_id')).toEqual([

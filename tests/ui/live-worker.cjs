@@ -11,10 +11,11 @@ exports.webhookHeaders = { 'X-Telegram-Bot-Api-Secret-Token': WEBHOOK_SECRET };
 
 // `outboundService` (optional) intercepts the Worker's outbound fetches, e.g. to capture Telegram API calls.
 // `skipMigrations` (optional) leaves named migration files unapplied, e.g. to test a not-yet-migrated database.
-exports.startWorker = async function startWorker(port = 4210, testBindings = {}, { outboundService, skipMigrations = [] } = {}) {
+// Optional esbuild plugins supply reproducible deals only in the local test bundle.
+exports.startWorker = async function startWorker(port = 4210, testBindings = {}, { outboundService, skipMigrations = [], plugins = [] } = {}) {
   const root = path.join(__dirname, '../..');
   const { outputFiles } = await build({
-    absWorkingDir: root, entryPoints: ['src/index.ts'], bundle: true, write: false,
+    absWorkingDir: root, entryPoints: ['src/index.ts'], bundle: true, write: false, plugins,
     format: 'esm', platform: 'neutral', target: 'es2022', external: ['cloudflare:*', 'node:*'],
   });
   const stateRoot = path.resolve(root, '.wrangler');
@@ -23,7 +24,7 @@ exports.startWorker = async function startWorker(port = 4210, testBindings = {},
   const mf = new Miniflare(convertV4MiniflareOptions({
     host: '127.0.0.1', port, modules: true, script: outputFiles[0].text,
     compatibilityDate: '2024-12-01', compatibilityFlags: ['nodejs_compat'],
-    durableObjects: { GAME_ROOM: { className: 'GameRoom', useSQLite: true }, REGICIDE_ROOM: { className: 'RegicideRoom', useSQLite: true }, TAIDI_ROOM: { className: 'TaiDiRoom', useSQLite: true }, CONNECT4_ROOM: { className: 'Connect4Room', useSQLite: true }, OMOK_ROOM: { className: 'OmokRoom', useSQLite: true }, WORDAGENTS_ROOM: { className: 'WordAgentsRoom', useSQLite: true }, FLIP7_ROOM: { className: 'Flip7Room', useSQLite: true }, SIXNIMMT_ROOM: { className: 'SixNimmtRoom', useSQLite: true } },
+    durableObjects: { GAME_ROOM: { className: 'GameRoom', useSQLite: true }, REGICIDE_ROOM: { className: 'RegicideRoom', useSQLite: true }, TAIDI_ROOM: { className: 'TaiDiRoom', useSQLite: true }, CONNECT4_ROOM: { className: 'Connect4Room', useSQLite: true }, OMOK_ROOM: { className: 'OmokRoom', useSQLite: true }, WORDAGENTS_ROOM: { className: 'WordAgentsRoom', useSQLite: true }, FLIP7_ROOM: { className: 'Flip7Room', useSQLite: true }, MAHJONG_ROOM: { className: 'MahjongRoom', useSQLite: true }, SIXNIMMT_ROOM: { className: 'SixNimmtRoom', useSQLite: true }, SLOWLEAK_ROOM: { className: 'SlowLeakRoom', useSQLite: true } },
     resourcePersistencePath: state,
     d1Databases: ['DB'],
     bindings: { JWT_SECRET: 'local-chat-test-only', ALLOW_DEV_LOGIN: '1', TELEGRAM_BOT_USERNAME: 'local_test_only', TELEGRAM_WEBHOOK_SECRET: WEBHOOK_SECRET, ...testBindings },

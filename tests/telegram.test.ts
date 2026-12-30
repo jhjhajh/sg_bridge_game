@@ -7,6 +7,14 @@ const update = (text: string, chatType = 'supergroup') => ({
 });
 
 describe('parseUpdate', () => {
+  it('selects Hong Kong only for a Mahjong command with the explicit argument', () => {
+    const update = (text: string) => parseUpdate({ message: {
+      chat: { id: -100123, type: 'supergroup' }, from: { id: 42 }, text,
+    } });
+    expect(update('/newmahjong@funCentral_bot HK')).toMatchObject({ command: 'newmahjong', mahjongProfile: 'hk' });
+    expect(update('/newbridge hk')).not.toHaveProperty('mahjongProfile');
+    expect(update('/newmahjong')).not.toHaveProperty('mahjongProfile');
+  });
   it.each([
     ['/newgame', 'newgame'], // the original entry point now opens the game chooser
     ['/newgame@funCentral_bot', 'newgame'],
@@ -16,8 +24,12 @@ describe('parseUpdate', () => {
     ['/newtaidi', 'newtaidi'],
     ['/newtaidigame', 'newtaidi'],
     ['/newomok', 'newomok'],
+    ['/newmahjong', 'newmahjong'],
+    ['/NewMahjongGame@funCentral_bot', 'newmahjong'],
     ['/NewFlip7@funCentral_bot', 'newflip7'],
     ['/newflip7game', 'newflip7'],
+    ['/NewSlowLeak@funCentral_bot', 'newslowleak'],
+    ['/newslowleakgame', 'newslowleak'],
     ['/newomokgame', 'newomok'],
     ['/NewOmok@funCentral_bot', 'newomok'],
     ['/NewTaiDi@funCentral_bot', 'newtaidi'],
@@ -125,6 +137,11 @@ describe('Telegram game selection', () => {
   it('includes the Flip 7 multiplayer route in the catalog and handles its chooser button', () => {
     expect(GAME_CATALOG).toContainEqual(expect.objectContaining({ id: 'flip7', path: '/flip7/', players: '3–12 players' }));
     expect(parseGameSelection(selection('newgame:flip7'))?.command?.command).toBe('newflip7');
+  });
+
+  it('includes the Slow Leak route in the catalog and handles its chooser button', () => {
+    expect(GAME_CATALOG).toContainEqual(expect.objectContaining({ id: 'slowleak', path: '/slowleak/', players: '3–10 players' }));
+    expect(parseGameSelection(selection('newgame:slowleak'))?.command?.command).toBe('newslowleak');
   });
 
   it.each(GAME_CATALOG)('routes the $id button using the clicker and original chat', (game) => {

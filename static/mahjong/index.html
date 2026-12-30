@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#082d2b">
+  <title>Mahjong · funCentral</title>
+  <script src="/fc-host.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/mahjong/game.css">
+  <link rel="stylesheet" href="/mahjong/table.css">
+  <link rel="stylesheet" href="/mahjong/lesson.css">
+  <script defer src="/fc-auth.js"></script>
+  <script type="module" src="/mahjong/game.js"></script>
+</head>
+<body>
+  <header id="nav">
+    <a href="/" class="brand">‹ funCentral</a>
+    <span id="status" role="status"></span>
+    <button type="button" id="invite" hidden aria-label="Copy invite"></button>
+    <button type="button" id="signin" hidden>Sign in</button>
+    <button type="button" id="results" hidden>Score</button>
+    <button type="button" id="nudge" hidden>Nudge</button>
+    <button type="button" id="vote-start" hidden>Vote to end</button>
+    <button type="button" id="reset" hidden>Abandon game</button>
+    <button type="button" id="table-audio" aria-label="Sound effects"></button>
+    <button type="button" id="guide" disabled>Guide</button>
+    <a id="exit" href="/mahjong/" hidden>Exit</a>
+  </header>
+  <main>
+    <section id="home" class="center" hidden>
+      <div class="showpiece">
+        <div id="hero" aria-hidden="true"><div class="seal"></div></div>
+        <p class="eyebrow">Singapore · Hong Kong Old Style</p>
+        <h1>Mahjong</h1>
+        <p class="sub">Four winds. One table.</p>
+      </div>
+      <div class="panel">
+        <h2>Take a seat</h2>
+        <p id="profile" class="muted"></p>
+        <label for="profile-select" class="profile-label">Ruleset</label>
+        <select id="profile-select" aria-describedby="settings-summary">
+          <option value="sg">Singapore</option>
+          <option value="hk">Hong Kong Old Style</option>
+        </select>
+        <button type="button" id="learn" class="secondary">Learn Mahjong <span>8 guided steps</span></button>
+        <button type="button" id="practice" class="cta">Practise with bots <span aria-hidden="true">→</span></button>
+        <button type="button" id="create" class="secondary">Play multiplayer</button>
+        <details>
+          <summary>Table rules <span id="settings-summary" aria-live="polite">1 tai minimum · 5 tai cap</span></summary>
+          <div class="selects" id="sg-limits">
+            <label>Minimum<select id="min-tai"><option value="1">1 tai</option><option value="2">2 tai</option></select></label>
+            <label>Cap<select id="cap"><option value="5">5 tai</option><option value="10">10 tai</option></select></label>
+          </div>
+          <p id="rule-note"></p>
+          <p>These rules apply to new tables. Joining by code uses the host’s rules.</p>
+        </details>
+        <form id="join">
+          <label for="code">Have a room code?</label>
+          <div class="pair">
+            <input id="code" placeholder="CODE" required maxlength="4" pattern="[A-Za-z2-9]{4}" autocomplete="off" autocapitalize="characters" spellcheck="false">
+            <button class="secondary">Join room</button>
+          </div>
+        </form>
+        <div class="pair">
+          <button class="link" id="how">How to play</button>
+          <button class="link" id="board">Leaderboard</button>
+        </div>
+      </div>
+    </section>
+    <section id="lobby" class="center" hidden>
+      <div class="showpiece">
+        <p id="group" class="eyebrow"></p>
+        <h1 id="room"></h1>
+        <button id="copy" class="secondary">Copy invite link</button>
+      </div>
+      <div class="panel">
+        <h2 id="occupied"></h2>
+        <p class="muted" id="rules"></p>
+        <ol id="seats"></ol>
+        <div id="controls"></div>
+      </div>
+    </section>
+    <aside id="ballot" hidden aria-label="Vote to end this hand">
+      <div role="status"><strong id="vote-tally"></strong><span id="vote-info"></span></div>
+      <time id="vote-time"></time>
+      <button id="vote-yes" type="button">Yes</button>
+      <button id="vote-no" type="button">No</button>
+      <button id="vote-cancel" type="button">Cancel vote</button>
+    </aside>
+    <section id="table" aria-label="Mahjong table" hidden></section>
+    <p id="turn-note" role="status" hidden></p>
+    <p id="notice" role="alert" hidden></p>
+  </main>
+  <dialog id="login">
+    <button class="close" aria-label="Close">×</button>
+    <h2>Play with friends</h2>
+    <p>Sign in with Telegram to host or take a live seat. You can watch and practise without signing in.</p>
+    <div data-telegram></div>
+    <div data-dev-login class="hidden"><input aria-label="Test display name" placeholder="Test display name"><button class="secondary">Dev sign-in</button></div>
+  </dialog>
+  <dialog id="hand-result">
+    <button class="close" aria-label="Close">×</button>
+    <div id="scores"></div>
+  </dialog>
+  <dialog id="leaders">
+    <button class="close" aria-label="Close">×</button>
+    <p class="eyebrow" id="leader-profile"></p>
+    <h2>Leaderboard</h2>
+    <p>Net points from completed hands with four signed-in players. Each ruleset has its own leaderboard. Practice is unranked.</p>
+    <div id="rankings"></div>
+  </dialog>
+  <dialog id="help">
+    <button class="close" aria-label="Close">×</button>
+    <p class="eyebrow" id="guide-profile"></p>
+    <h2>Guide &amp; settings</h2>
+    <label><input type="checkbox" id="mj-sound"> Sound effects and turn reminders</label>
+    <details open><summary>Display preferences</summary>
+      <label><input type="checkbox" id="mj-no-motion"> Reduce motion</label>
+      <label><input type="checkbox" id="mj-contrast"> High contrast</label>
+      <label><input type="checkbox" id="mj-no-labels"> Hide tile labels</label>
+    </details>
+    <p>Your turn gets a reminder after 45 seconds. Take your time. Nothing plays automatically.</p>
+    <p id="live-tips">After 60 seconds one seated opponent can nudge you in the room. Exit keeps your seat. Vote to end requires three explicit Yes votes out of four seats within one minute. Play continues. Voting waits during claims. Passing returns everyone to the lobby and resets table scores. The unfinished hand is unranked. Completed results stay.</p>
+    <p>Build <b>four sets and a pair</b>. East starts. Your draws are automatic. Pick an unwanted tile, then confirm your discard. Watch for a chance to claim another player’s discard.</p>
+    <div id="lesson"></div>
+    <p>Use <b>Win</b> when your hand is complete and meets the minimum. A <b>kong</b> uses four identical tiles and earns a replacement draw. Bonus tiles are set aside and replaced automatically.</p>
+    <details open><summary>Claiming a discard</summary>
+      <p>Only the next player can chi. Anyone else at the table can pong, kong or win. Live claims last 15 seconds, then unanswered choices pass. Practice waits for you.</p>
+      <p>Win beats kong, pong and chi, in that order. The nearest winner in turn order takes a tie. You can also win on the fourth tile added to a pong.</p>
+      <p id="last-turn"></p>
+    </details>
+    <details><summary id="count-title">Counting tai and points</summary>
+      <p id="tai"></p>
+      <div id="score-guide"></div>
+    </details>
+  </dialog>
+</body>
+</html>

@@ -12,6 +12,8 @@ vi.mock('../src/omok/room', () => ({ OmokRoom: class {} }));
 vi.mock('../src/wordagents/room', () => ({ WordAgentsRoom: class {} }));
 vi.mock('../src/flip7/room', () => ({ Flip7Room: class {} }));
 vi.mock('../src/sixnimmt/room', () => ({ SixNimmtRoom: class {} }));
+vi.mock('../src/slowleak/room', () => ({ SlowLeakRoom: class {} }));
+vi.mock('../src/mahjong/room', () => ({ MahjongRoom: class {} }));
 
 const SECRET = 'local-webhook-test-only';
 const HEADER = 'X-Telegram-Bot-Api-Secret-Token';
@@ -30,7 +32,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 function harness(bindings: Partial<Env>) {
   const getByName = vi.fn(() => ({ fetch: vi.fn(async () => Response.json({ ok: true })) }));
-  const rooms = ['GAME_ROOM', 'REGICIDE_ROOM', 'TAIDI_ROOM', 'CONNECT4_ROOM', 'OMOK_ROOM', 'WORDAGENTS_ROOM', 'FLIP7_ROOM', 'SIXNIMMT_ROOM'];
+  const rooms = ['GAME_ROOM', 'REGICIDE_ROOM', 'TAIDI_ROOM', 'CONNECT4_ROOM', 'OMOK_ROOM', 'WORDAGENTS_ROOM', 'FLIP7_ROOM', 'SIXNIMMT_ROOM', 'SLOWLEAK_ROOM', 'MAHJONG_ROOM'];
   const prepare = vi.fn(() => { throw new Error('D1 must not be touched'); });
   const env = {
     ...Object.fromEntries(rooms.map((name) => [name, { getByName }])),

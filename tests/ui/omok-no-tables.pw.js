@@ -1,5 +1,6 @@
 const {test,expect}=require('@playwright/test');
 const {startWorker}=require('./live-worker.cjs');
+test.setTimeout(60000);
 let worker;
 test.beforeAll(async()=>{worker=await startWorker(4246,{}, {skipMigrations:['0016_omok.sql']});});
 test.afterAll(async()=>{await worker?.stop();});

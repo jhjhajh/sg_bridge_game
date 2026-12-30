@@ -14,15 +14,19 @@ import { getTaiDiLeaderboard, getTaiDiStats, getTaiDiGroupLeaderboard } from './
 import { getConnect4Leaderboard, getConnect4Stats, getConnect4GroupLeaderboard } from './connect4/db';
 import { getOmokLeaderboard, getOmokStats, getOmokGroupLeaderboard } from './omok/db';
 import { readTeamConfig } from './wordagents/packs';
+import { createMahjongRoom, mahjongRoute } from './mahjong/routes';
+import { leaderboard as mahjongBoard } from './mahjong/stats';
 
 export { GameRoom } from './game-room';
 export { RegicideRoom } from './regicide/room';
 export { TaiDiRoom } from './taidi/room';
 export { Connect4Room } from './connect4/room';
 export { OmokRoom } from './omok/room';
+export { MahjongRoom } from './mahjong/room';
 export { SixNimmtRoom } from './sixnimmt/room';
 export { WordAgentsRoom } from './wordagents/room';
 export { Flip7Room } from './flip7/room';
+export { SlowLeakRoom } from './slowleak/room';
 
 function generateRoomCode(): string {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -126,6 +130,18 @@ async function createSixNimmtRoom(env: Env): Promise<string | null> {
   return null;
 }
 
+/** Creates a Slow Leak room (retrying on the rare code collision). Returns null if none could be allocated. */
+async function createSlowLeakRoom(env: Env): Promise<string | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const roomCode = generateRoomCode();
+    const res = await env.SLOWLEAK_ROOM.getByName(roomCode).fetch(
+      new Request('https://internal/create', { method: 'POST', body: JSON.stringify({ roomCode }) }),
+    );
+    if (res.ok) return roomCode;
+  }
+  return null;
+}
+
 const MEDALS = ['🥇', '🥈', '🥉'];
 
 /** Which Bridge season a response covers, and the seasons a client can switch to (newest first). */
@@ -213,6 +229,19 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
         : '⚫ Could not start an Omok game right now — please try again.');
       return;
     }
+    case 'newmahjong': {
+      await upsertGroup(env.DB, cmd.chatId, groupName);
+      const hk = cmd.mahjongProfile === 'hk';
+      const ruleset = hk ? 'Hong Kong Old Style' : 'Singapore';
+      const code = await createMahjongRoom(env, generateRoomCode, {
+        groupId: cmd.chatId, groupName,
+        rules: hk ? { profile: 'hk', minTai: 3, cap: 13 } : { profile: 'sg', minTai: 1, cap: 5 },
+      });
+      await sendMessage(token, cmd.chatId, code
+        ? `🀄 ${who} started ${ruleset} Mahjong (4 players)!\nJoin → ${origin}/mahjong/#${code}`
+        : `Could not start ${ruleset} Mahjong. Please try again.`);
+      return;
+    }
     case 'newsixnimmt': {
       const roomCode = await createSixNimmtRoom(env);
       await sendMessage(token, cmd.chatId, roomCode
@@ -234,18 +263,27 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
         : 'Could not start Flip 7. Please try again.');
       return;
     }
+    case 'newslowleak': {
+      const roomCode = await createSlowLeakRoom(env);
+      await sendMessage(token, cmd.chatId, roomCode
+        ? `💧 ${who} started Slow Leak (3–10 players). Someone on the crew is a saboteur!\nJoin → ${origin}/slowleak/#${roomCode}`
+        : 'Could not start Slow Leak. Please try again.');
+      return;
+    }
     case 'leaderboard': {
       const bridgeSeason = seasonAt(bridgeNow(env));
       // A missing/broken Regicide, Tai Di or Connect 4 table must never take the Bridge board down with it.
-      const [bridge, regicide, taidi, connect4, omok] = await Promise.all([
+      const [bridge, regicide, taidi, connect4, mahjong, mahjongHK, omok] = await Promise.all([
         getSeasonGroupLeaderboard(env.DB, bridgeSeason, cmd.chatId),
         getRegicideGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Regicide group board unavailable', err); return []; }),
         getTaiDiGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Tai Di group board unavailable', err); return []; }),
         getConnect4GroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Connect 4 group board unavailable', err); return []; }),
+        mahjongBoard(env.DB, undefined, 5, cmd.chatId).then(board => board.top).catch(() => []),
+        mahjongBoard(env.DB, undefined, 5, cmd.chatId, 'hk').then(board => board.top).catch(() => []),
         getOmokGroupLeaderboard(env.DB, cmd.chatId).catch((err) => { console.error('Omok group board unavailable', err); return []; }),
       ]);
-      if (bridge.top.length === 0 && regicide.length === 0 && taidi.length === 0 && connect4.length === 0 && omok.length === 0) {
-        await sendMessage(token, cmd.chatId, '🏆 No games played in this group yet! Try /newbridge, /newregicide, /newtaidi, /newconnect4 or /newomok.');
+      if (bridge.top.length === 0 && regicide.length === 0 && taidi.length === 0 && connect4.length === 0 && omok.length === 0 && mahjong.length === 0 && mahjongHK.length === 0) {
+        await sendMessage(token, cmd.chatId, '🏆 No games played in this group yet! Try /newbridge, /newregicide, /newtaidi, /newconnect4, /newomok or /newmahjong.');
         return;
       }
       const rank = (i: number) => MEDALS[i] ?? `${i + 1}.`;
@@ -264,9 +302,12 @@ async function handleTelegramCommand(cmd: TelegramCommand, env: Env, origin: str
       const omokRows = omok.length
         ? omok.map((e, i) => `${rank(i)} ${escapeHtml(e.displayName)} — ${e.rating} (${e.wins}W / ${e.draws}D / ${e.gamesPlayed}G)`).join('\n')
         : '<i>No games yet — /newomok</i>';
+      const mahjongRows = (rows: typeof mahjong, suffix = '') => rows.length
+        ? rows.map(e => `${rank(e.rank - 1)} ${escapeHtml(e.displayName)} — ${e.points} pts (${e.wins}W / ${e.gamesPlayed}G)`).join('\n')
+        : `<i>No games yet — /newmahjong${suffix}</i>`;
       // Name the season only once there is more than one.
       const bridgeTitle = startedSeasons(bridgeNow(env)).length > 1 ? `Bridge · ${bridgeSeason.name}` : 'Bridge';
-      await sendMessage(token, cmd.chatId, `🏆 <b>Group Leaderboard</b>\n\n🃏 <b>${bridgeTitle}</b>\n${bridgeRows}\n\n♛ <b>Regicide</b>\n${regicideRows}\n\n🎴 <b>Tai Di</b>\n${taidiRows}\n\n🔴 <b>Connect 4</b>\n${connect4Rows}\n\n⚫ <b>Omok</b>\n${omokRows}`);
+      await sendMessage(token, cmd.chatId, `🏆 <b>Group Leaderboard</b>\n\n🃏 <b>${bridgeTitle}</b>\n${bridgeRows}\n\n♛ <b>Regicide</b>\n${regicideRows}\n\n🎴 <b>Tai Di</b>\n${taidiRows}\n\n🔴 <b>Connect 4</b>\n${connect4Rows}\n\n⚫ <b>Omok</b>\n${omokRows}\n\n🀄 <b>Singapore Mahjong</b>\n${mahjongRows(mahjong)}\n\n🀄 <b>Hong Kong Old Style</b>\n${mahjongRows(mahjongHK, ' hk')}`);
       return;
     }
     case 'help':
@@ -562,6 +603,8 @@ export default {
       return env.CONNECT4_ROOM.getByName(room).fetch(new Request('https://internal/debug/patch', { method: 'POST', body: await request.text() }));
     }
 
+    if (url.pathname.startsWith('/api/mahjong/')) return mahjongRoute(request, env, generateRoomCode);
+
     // --- 6 nimmt! (casual multiplayer) ---
     if (url.pathname === '/api/sixnimmt/create' && request.method === 'POST') {
       if (!await getAuthClaims(request, env.JWT_SECRET)) return Response.json({ error: 'Sign in to create a room' }, { status: 401 });
@@ -646,6 +689,32 @@ export default {
         forward.searchParams.set('playerId', `guest_${guest || crypto.randomUUID()}`);
       }
       return env.FLIP7_ROOM.getByName(roomCode).fetch(new Request(forward.toString(), request));
+    }
+
+    // --- Slow Leak (casual hidden roles) ---
+    if (url.pathname === '/api/slowleak/create' && request.method === 'POST') {
+      if (!await getAuthClaims(request, env.JWT_SECRET)) return Response.json({ error: 'Sign in to create a room' }, { status: 401 });
+      const roomCode = await createSlowLeakRoom(env);
+      return roomCode ? Response.json({ roomCode }) : Response.json({ error: 'Could not allocate a room' }, { status: 503 });
+    }
+
+    if (url.pathname === '/api/slowleak/ws') {
+      const roomCode = url.searchParams.get('room')?.toUpperCase();
+      if (!roomCode || !/^[A-Z0-9]{4}$/.test(roomCode)) return new Response('Missing room code', { status: 400 });
+      if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('WebSocket required', { status: 426 });
+      // Only a verified JWT yields a tg_ id (which the room requires to take a seat). Anyone else gets a fresh
+      // guest id and can only watch. Nothing the visitor sends about who they are is passed on.
+      const token = url.searchParams.get('token');
+      const claims = token ? await verifyJwt(token, env.JWT_SECRET) : null;
+      const forward = new URL('https://internal/ws');
+      if (claims && /^\d+$/.test(claims.sub)) {
+        forward.searchParams.set('playerId', `tg_${claims.sub}`);
+        const user = await getUser(env.DB, Number(claims.sub)).catch(() => null);
+        forward.searchParams.set('name', normalizePlayerName(user?.display_name) || normalizePlayerName(claims.name) || 'Player');
+      } else {
+        forward.searchParams.set('playerId', `guest_${crypto.randomUUID()}`);
+      }
+      return env.SLOWLEAK_ROOM.getByName(roomCode).fetch(new Request(forward, request));
     }
 
     // --- Omok (1v1) ---

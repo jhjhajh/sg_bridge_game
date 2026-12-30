@@ -5,12 +5,12 @@ import { build } from 'esbuild';
 import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { cachedStatements } from './d1-statements';
 
 export { Response };
 
 export async function createBridgeHarness({ skipMigrations = [] as string[], bindings = {} as Record<string, string> } = {}) {
   const root = path.resolve(import.meta.dirname, '..');
-  const state = await mkdtemp(path.join(tmpdir(), 'bridge-persistence-'));
   const telegram: { chat_id: string; text: string }[] = [];
   const { outputFiles } = await build({
     absWorkingDir: root,
@@ -48,7 +48,9 @@ export async function createBridgeHarness({ skipMigrations = [] as string[], bin
     },
     bundle: true, write: false, format: 'esm', platform: 'neutral', target: 'es2022', external: ['cloudflare:*'],
   });
+  const state = await mkdtemp(path.join(tmpdir(), 'bridge-persistence-'));
   let mf: Miniflare;
+  let db!: ReturnType<typeof cachedStatements>;
   const launch = async () => {
     mf = new Miniflare(convertV4MiniflareOptions({
       modules: true, script: outputFiles[0].text,
@@ -63,16 +65,30 @@ export async function createBridgeHarness({ skipMigrations = [] as string[], bin
       },
     }));
     await mf.ready;
+    db = cachedStatements(await mf.getD1Database('DB'));
   };
-  await launch();
-  let db = await mf!.getD1Database('DB');
-  for (const file of (await readdir(path.join(root, 'migrations'))).filter((f) => f.endsWith('.sql') && !skipMigrations.includes(f)).sort()) {
-    const sql = (await readFile(path.join(root, 'migrations', file), 'utf8')).replace(/--[^\n]*/g, '');
-    for (const statement of sql.split(';').map((s) => s.trim()).filter(Boolean)) await db.prepare(statement).run();
-  }
-  await db.prepare("INSERT INTO groups (group_id, group_name, created_at) VALUES ('-100', 'Test group', 0)").run();
-  for (const [id, name] of [[101, 'Ann'], [102, 'Ben'], [103, 'Cat'], [104, 'Dan'], [105, 'Eve']] as const) {
-    await db.prepare('INSERT INTO users (telegram_id, display_name, created_at) VALUES (?, ?, 0)').bind(id, name).run();
+  const stop = async () => {
+    try { await mf?.dispose(); }
+    finally { await rm(state, { recursive: true, force: true }); }
+  };
+  try {
+    await launch();
+    // Preserve migration order and skipped-schema tests, without a round trip
+    // to workerd and a separate SQLite commit for every setup statement.
+    const statements = [];
+    for (const file of (await readdir(path.join(root, 'migrations'))).filter((f) => f.endsWith('.sql') && !skipMigrations.includes(f)).sort()) {
+      const sql = (await readFile(path.join(root, 'migrations', file), 'utf8')).replace(/--[^\n]*/g, '');
+      for (const statement of sql.split(';').map((s) => s.trim()).filter(Boolean)) statements.push(db.prepare(statement));
+    }
+    statements.push(db.prepare("INSERT INTO groups (group_id, group_name, created_at) VALUES ('-100', 'Test group', 0)"));
+    const user = db.prepare('INSERT INTO users (telegram_id, display_name, created_at) VALUES (?, ?, 0)');
+    for (const [id, name] of [[101, 'Ann'], [102, 'Ben'], [103, 'Cat'], [104, 'Dan'], [105, 'Eve']] as const) {
+      statements.push(user.bind(id, name));
+    }
+    await db.batch(statements);
+  } catch (error) {
+    await stop();
+    throw error;
   }
   const room = async (name: string) => {
     const namespace = await mf!.getDurableObjectNamespace('ROOM');
@@ -83,12 +99,8 @@ export async function createBridgeHarness({ skipMigrations = [] as string[], bin
     async restart() {
       await mf!.dispose();
       await launch();
-      db = await mf!.getD1Database('DB');
     },
-    async stop() {
-      await mf!.dispose();
-      await rm(state, { recursive: true, force: true });
-    },
+    stop,
   };
 }
 

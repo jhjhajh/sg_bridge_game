@@ -1,5 +1,6 @@
 // Hidden cards must not be predictable from visible ones: every shuffle draws on the platform's
 // cryptographic generator, and only a dev/test seed makes a room's deals reproducible.
+import { ok } from 'node:assert/strict';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { secureRandom } from '../src/random';
 import * as regicide from '../src/regicide/engine';
@@ -16,7 +17,8 @@ describe('secureRandom', () => {
     const buckets = new Array(10).fill(0);
     for (let i = 0; i < 50_000; i++) {
       const n = secureRandom();
-      expect(n >= 0 && n < 1).toBe(true);
+      // Keep the assertion on every draw without constructing 50,000 matchers.
+      ok(n >= 0 && n < 1, `draw ${i} outside [0, 1): ${n}`);
       buckets[Math.floor(n * 10)]++;
     }
     // Expected 5,000 each with a standard deviation of 67; ±500 is over seven of those.

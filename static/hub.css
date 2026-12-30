@@ -213,3 +213,15 @@
 .sixnimmt-art span{display:grid;place-items:center;background:linear-gradient(155deg,#fffdf5,#e9e4d1);color:#933b50;border-radius:.5rem;width:2.4rem;height:3.4rem;box-shadow:0 .2rem .35rem #28061977;font:850 1.4rem var(--font)}
 .sixnimmt-art span:first-child{transform:rotate(-12deg)}
 .sixnimmt-art span:last-child{transform:rotate(12deg)}
+
+.tile-mahjong .tile-art { background:radial-gradient(ellipse at center,#287866,#07352e) }
+.tile-mahjong .mj-fan { display:flex; align-items:center; justify-content:center; height:100%; width:100% }
+.mj-fan i { width:51px; height:70px; border-radius:6px; box-shadow:0 4px #ceb991,0 8px #35857f,0 16px 15px #03171588; transform:rotate(-15deg) }
+.mj-fan i:first-child { background:radial-gradient(circle at 50% 28%,#c42d44 3px,#ffefd9 4px 5px,#c42d44 6px 9px,transparent 10px),radial-gradient(circle at 50% 72%,#094c6b 3px,#ffefd9 4px 5px,#094c6b 6px 9px,transparent 10px),#fff9e8 }
+.mj-fan i:nth-child(2) { background:radial-gradient(circle,#c42d44 4px,#ffe8ac 5px 7px,#165344 8px 11px,#ffe8ac 12px 13px,#183868 14px 18px,#fff9e8 19px); transform:translateY(-8px); z-index:1 }
+.mj-fan i:last-child { background:radial-gradient(circle at 32% 24%,#136048 3px,#ffefd9 4px,#136048 5px 7px,transparent 8px),radial-gradient(circle at center,#c42d44 3px,#ffefd9 4px,#c42d44 5px 7px,transparent 8px),radial-gradient(circle at 68% 76%,#094c6b 3px,#ffefd9 4px,#094c6b 5px 7px,transparent 8px),#fff9e8; transform:rotate(15deg) }
+
+/* Slow Leak: a rendered view of the dig (art/slowleak/hero.py). */
+.tile-slowleak { --tile-accent: #1f93a9; --tile-accent-2: #8be6f2; }
+.tile-scene { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 500ms cubic-bezier(.2, .8, .3, 1); }
+.game-tile:hover .tile-scene, .game-tile:focus-visible .tile-scene { transform: scale(1.05); }

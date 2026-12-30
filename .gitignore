@@ -12,3 +12,7 @@ node_modules/
 .gitnexus
 playwright-report/
 test-results/
+
+# Slow Leak renders and Python caches (the packed artwork in static/slowleak/art is committed)
+/art/slowleak/out/
+__pycache__/

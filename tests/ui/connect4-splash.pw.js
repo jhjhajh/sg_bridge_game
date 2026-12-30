@@ -47,7 +47,7 @@ for (const viewport of [
     try {
       await page.goto(worker.origin);
       await expect(page.locator('.hub-lede')).toContainText('Play in the browser');
-      await expect(page.locator('.hub-games .game-tile')).toHaveCount(8);
+      await expect(page.locator('.hub-games .game-tile')).toHaveCount(10);
       await expect(page.locator('.hub-foot')).toContainText('6 nimmt!');
       await expect(page.locator('.hub-foot')).toContainText('Flip 7');
       await expect(page.locator('.hub-games a[href="/wordagents/"]')).toHaveCount(1);
@@ -83,7 +83,7 @@ for (const viewport of [{ width: 320, height: 740 }, { width: 1366, height: 900 
       await page.goto(`${worker.origin}/connect4/`);
       await expect(page.locator('#game-section')).toBeVisible();
       await expect(page.locator('#input-name')).toHaveValue(`Splash Tester ${viewport.width}`);
-      await expect(page.locator('#leaderboard-section .lb-tab')).toHaveCount(5);
+      await expect(page.locator('#leaderboard-section .lb-tab')).toHaveCount(6);
       await expect(page.locator('.lb-tab[data-game="connect4"]')).toHaveAttribute('aria-pressed', 'true');
       await fits(page, '.c4-home-wrap, .c4-home, .c4-join-row, .c4-home-board, .lb-card, .lb-tabs');
       await page.locator('.lb-tab[data-game="bridge"]').click();
