@@ -466,6 +466,38 @@ describe('shooter pays, instant payouts and limit hands', () => {
     expect(robbed.players[1].bonus).toEqual([]);
     expect(robbed.players[3].bonus).toHaveLength(8);
   });
+
+  it('never shows a flower winner the tile another player just drew', () => {
+    const flowerTiles = [34, 35, 36, 37, 38, 39, 40, 41];
+    // South draws tile 22, as the replacement for the eighth flower or as an
+    // ordinary draw while West already holds all eight.
+    for (const [seat, bonus, wall] of [
+      [3, flowerTiles.slice(0, 7), [41, ...Array(20).fill(18), 22]],
+      [2, flowerTiles, [22, ...Array(20).fill(18)]],
+    ] as const) {
+      const g = fixture(3);
+      g.players[seat].hand = [5];
+      g.players[seat].bonus = [...bonus];
+      g.wall = [...wall];
+      play(g, 0, discard(3));
+      expect(g.result).toMatchObject({ winner: seat });
+      expect(viewFor(g, 1)).toMatchObject({ hand: [22], drawn: null });
+      expect(viewFor(g, seat)).toMatchObject({ hand: [5], drawn: null });
+      for (const viewer of [-1, 0, 2, 3]) {
+        const view = viewFor(g, viewer);
+        expect(view.drawn).toBeNull();
+        expect(view.hand).not.toContain(22);
+        expect(view.players[1]).toMatchObject({ count: 1 });
+        expect(view.players[1].hand).toBeUndefined();
+      }
+    }
+    // A winner who drew the flower still sees their own replacement.
+    const own = fixture(3);
+    own.players[1].bonus = flowerTiles.slice(0, 7);
+    own.wall = [41, ...Array(20).fill(18), 22];
+    play(own, 0, discard(3));
+    expect(viewFor(own, 1)).toMatchObject({ hand: [22], drawn: 22 });
+  });
 });
 
 describe('untrusted actions, private views and practice', () => {

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
-import { build } from 'esbuild';
+import { build, type PluginBuild } from 'esbuild';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtemp, rm, readFile } from 'node:fs/promises';
@@ -20,6 +20,10 @@ export class TestRoom extends MahjongRoom {
       await this.ctx.storage.put('room', state);
       return new Response('done');
     }
+    if (path === '/test-rolls') {
+      globalThis.rolls = await req.json();
+      return new Response('done');
+    }
     if (path === '/test-tick') {
       await this.alarm();
       return new Response('done');
@@ -30,6 +34,34 @@ export class TestRoom extends MahjongRoom {
 export default { fetch() { return new Response(); } };
 `;
 
+// Lets one test choose a wall by supplying the shuffle's random numbers.
+const chosenShuffle = {
+  name: 'chosen-shuffle',
+  setup(b: PluginBuild) {
+    b.onResolve({ filter: /^\.\.\/random$/ }, () => ({ path: 'random', namespace: 'test' }));
+    b.onLoad({ filter: /.*/, namespace: 'test' }, () => ({ resolveDir: process.cwd(), contents: `
+      import { secureRandom as real } from './src/random';
+      export const secureRandom = () => globalThis.rolls?.length ? globalThis.rolls.shift() : real();
+    ` }));
+  },
+};
+
+/** Random numbers that shuffle a Singapore wall to start with these tiles, with no other bonus near the front. */
+function rollsFor(front: number[]) {
+  const wall = Array.from({ length: 148 }, (_, i) => i < 136 ? Math.floor(i / 4) : i - 102);
+  const rest = [...wall];
+  for (const t of front) rest.splice(rest.indexOf(t), 1);
+  const plain = rest.filter(t => t < 34);
+  const target = [...front, ...plain.slice(0, 40), ...rest.filter(t => t >= 34), ...plain.slice(40)];
+  const rolls: number[] = [];
+  for (let i = 147; i > 0; i--) {
+    const j = wall.indexOf(target[i]);
+    rolls.push((j + .5) / (i + 1));
+    [wall[i], wall[j]] = [wall[j], wall[i]];
+  }
+  return rolls;
+}
+
 let mf: Miniflare;
 let db: Awaited<ReturnType<Miniflare['getD1Database']>>;
 let rooms: Awaited<ReturnType<Miniflare['getDurableObjectNamespace']>>;
@@ -38,7 +70,7 @@ let storage: string;
 let telegram: (request: { url: string }) => any = () => Response.json({ ok: false });
 async function boot() {
   const bundle = await build({ stdin: { contents: entry, resolveDir: process.cwd() }, bundle: true, write: false,
-    format: 'esm', platform: 'neutral', external: ['cloudflare:*'] });
+    format: 'esm', platform: 'neutral', external: ['cloudflare:*'], plugins: [chosenShuffle] });
   mf = new Miniflare(convertV4MiniflareOptions({
     resourcePersistencePath: storage, modules: true, script: bundle.outputFiles[0].text, compatibilityDate: '2024-12-01',
     compatibilityFlags: ['nodejs_compat'], d1Databases: ['DB'],
@@ -90,7 +122,7 @@ async function start(code: string) {
   await poll(() => host.view().seats.length).toBe(4);
   host.send('start');
   await poll(() => host.view().game?.phase).toBe('turn');
-  return { players, state, patch, open, restart, tick: () => post('test-tick') };
+  return { players, state, patch, open, restart, tick: () => post('test-tick'), rolls: (front: number[]) => post('test-rolls', rollsFor(front)) };
 }
 
 it('accepts one discard across duplicate requests, hides hands and rejects a stale or unauthorized play', async () => {
@@ -375,3 +407,60 @@ it('keeps explicit votes through a cold restart, requires three reachable seats 
   expect(north.view().voting.poll).toBeUndefined();
   for (const p of [east,south,west,north]) p.ws.close();
 },60000);
+
+it('banks and saves a hand won during the deal exactly once, through failed saves, a restart and a retry', async () => {
+  for (const file of ['0001_users', '0017_mahjong', '0018_mahjong_ratings']) {
+    const sql = await readFile('migrations/' + file + '.sql', 'utf8');
+    for (const s of sql.replace(/--[^\n]*/g, '').split(';').map(x => x.trim()).filter(Boolean)) await db.prepare(s).run();
+  }
+  const totals = async () => (await db.prepare(
+    "SELECT telegram_id, games_played, wins, points FROM mahjong_stats WHERE profile='sg' AND scope='' AND telegram_id < 5 ORDER BY telegram_id"
+  ).all<any>()).results;
+  const before = await totals();
+  const { players, state, patch, open, restart, tick, rolls } = await start('DEAL');
+  await db.prepare("CREATE TRIGGER d1_down BEFORE INSERT ON mahjong_games BEGIN SELECT RAISE(ABORT, 'down'); END").run();
+  await patch({ game: null, handNumber: 0 });
+  // South's first eight tiles are the flowers and seasons.
+  await rolls(Array.from({ length: 30 }, (_, i) => i % 4 === 1 ? 34 + (i - 1) / 4 : Math.floor(i / 2)));
+  players[0].send('start');
+  const deltas = [-76, 228, -76, -76];
+  await poll(() => players[3].view().game?.result).toMatchObject({ winner: 1, from: null, deltas });
+  for (const p of players) {
+    expect(p.view().seats.map((s: any) => s.score)).toEqual(deltas);
+    expect(p.view().game.drawn).toBeNull();
+  }
+  // The first save fails and waits a minute for its retry.
+  await poll(async () => (await state()).retryAt).toBeGreaterThan(Date.now() + 30_000);
+  const saved = await state();
+  expect(saved.pending).toMatchObject([{ telegramIds: [1, 2, 3, 4], winner: 1, deltas, profile: 'sg' }]);
+  expect(await totals()).toEqual(before);
+
+  players.forEach(p => p.ws.close());
+  await restart();
+  const east = await open('tg_1');
+  expect((await state()).pending).toEqual(saved.pending);
+  expect(east.view().seats.map((s: any) => s.score)).toEqual(deltas);
+  await db.prepare('DROP TRIGGER d1_down').run();
+  const expected = [1, 2, 3, 4].map((telegram_id, i) => {
+    const old = before.find(r => r.telegram_id === telegram_id) ?? { games_played: 0, wins: 0, points: 0 };
+    return { telegram_id, games_played: old.games_played + 1, wins: old.wins + Number(i === 1), points: old.points + deltas[i] };
+  });
+  // Send the same completion twice, as if the acknowledgement had been lost.
+  for (let i = 0; i < 2; i++) {
+    await patch({ pending: saved.pending, retryAt: Date.now() });
+    await tick();
+    await poll(async () => (await state()).pending).toEqual([]);
+    expect(await totals()).toEqual(expected);
+    expect(await db.prepare('SELECT COUNT(*) n FROM mahjong_rating_history WHERE game_id = ?')
+      .bind(saved.pending[0].gameId).first('n')).toBe(4);
+  }
+
+  // The next deal starts from the banked scores and adds nothing.
+  const others = await Promise.all([2, 3, 4].map(n => open('tg_' + n)));
+  await poll(() => east.view().seats.every((s: any) => s.connected)).toBe(true);
+  east.send('start');
+  await poll(() => east.view().game.handNumber).toBe(2);
+  expect((await state()).seats.map((s: any) => s.score)).toEqual(deltas);
+  expect((await state()).pending).toEqual([]);
+  [east, ...others].forEach(p => p.ws.close());
+}, 60_000);

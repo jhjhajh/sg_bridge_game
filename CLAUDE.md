@@ -50,11 +50,11 @@ Current guides: [architecture / adding a game](docs/architecture.md),
 - **Rating (`rating.ts`, `db.ts`, migration `0012_taidi.sql`):** separate pairwise Elo — each pair of players is scored 1 / 0.5 / 0 by place, deltas averaged over opponents, K = 32 for the first 30 games then 16. Tables `taidi_ratings`, `taidi_games`, `taidi_rating_history`, `taidi_group_stats`. Until they exist, Tai Di still plays with empty boards.
 
 ### Mahjong (`src/mahjong/`)
-Points only, no rating. Play and operation: [docs/mahjong.md](docs/mahjong.md); rules: [docs/mahjong-rules.md](docs/mahjong-rules.md).
+Net points and a separate skill rating for each ruleset. Play and operation: [docs/mahjong.md](docs/mahjong.md); rules: [docs/mahjong-rules.md](docs/mahjong-rules.md).
 - **`engine.ts`, `scoring.ts`, `hong-kong.ts`** — pure rules. `viewFor` is the only projection sent to anyone, practice bots included. A Hong Kong room's `tai` fields carry faan.
 - **Singapore money:** `settle` makes the discarder pay for the table. `payouts` on the game lists instant payments (bonus pairs and sets, kongs); `ledger` totals them, the room shows them live, and `finish` adds them to the final deltas exactly once. Hong Kong has neither.
 - **`room.ts`** — claim replies stay private and keep the same `revision` until the claim resolves. Claims, bots, votes, result retries and cleanup share one alarm, which cannot fire while `alarm()` is awaiting I/O: keep anything slow in it bounded (`LOOKUP_MS`).
-- **`stats.ts`, migration `0017_mahjong.sql`** — net points per ruleset for completed four-human hands. No debug or seed endpoint ships.
+- **`stats.ts`, migration `0017_mahjong.sql`** — net points per ruleset for completed four-human hands. **`rating.ts`, migration `0018_mahjong_ratings.sql`** — pairwise ratings for won hands, saved in the same batch; without `0018`, wins wait in the room and the boards are empty. No debug or seed endpoint ships.
 
 ### Slow Leak (`src/slowleak/`)
 Casual and unrated: no D1 tables, leaderboard or bots. Rules, table sizes, checks and the artwork pipeline: [docs/slowleak/README.md](docs/slowleak/README.md).

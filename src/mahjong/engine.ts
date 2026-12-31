@@ -170,6 +170,8 @@ function flowerWin(g: Game, seat: number, before: number): boolean {
   const item = from === null ? { name: 'Eight flowers', tai: 12 } : { name: 'Robbing the eighth flower', tai: 10 };
   const tai = Math.min(item.tai, g.rules.cap);
   g.turn = winner;
+  // The view shows `drawn` to whoever has the turn. Keep another seat's tile private.
+  if (winner !== seat) g.drawn = null;
   g.lastDiscard = null;
   finish(g, { winner, from, tile, tai, items: [item], deltas: settle(winner, from, tai) });
   return true;

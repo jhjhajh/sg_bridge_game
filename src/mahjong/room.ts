@@ -59,6 +59,21 @@ function deal(state: State) {
   const { dealer, roundWind } = nextDeal(state.game);
   state.game = createGame(state.rules, dealer, roundWind);
   state.handNumber++;
+  bank(state); // Flowers can win during the deal
+}
+
+// Add a finished hand to the table scores and queue its result. Call once per hand.
+function bank(state: State) {
+  const game = state.game;
+  if (!game?.result) return;
+  const { winner, deltas } = game.result;
+  state.seats.forEach((seat, i) => { seat.score += deltas[i]; });
+  if (state.practice || !state.seats.every(s => member(s.id))) return;
+  state.pending.push({
+    gameId: crypto.randomUUID(), telegramIds: state.seats.map(s => Number(s.id.slice(3))),
+    winner, deltas, groupId: state.groupId, profile: game.rules.profile ?? 'sg',
+  });
+  state.retryAt ??= Date.now();
 }
 
 function returnToLobby(state: State) {
@@ -80,15 +95,7 @@ function moved(state: State, wasClaim: boolean) {
   if (wasClaim && game.phase === 'claim') return;
   state.revision++;
   state.claimUntil = game.phase === 'claim' && !state.practice ? Date.now() + CLAIM_MS : null;
-  if (!game.result) return;
-  const { winner, deltas } = game.result;
-  state.seats.forEach((seat, i) => { seat.score += deltas[i]; });
-  if (state.practice || !state.seats.every(s => member(s.id))) return;
-  state.pending.push({
-    gameId: crypto.randomUUID(), telegramIds: state.seats.map(s => Number(s.id.slice(3))),
-    winner, deltas, groupId: state.groupId, profile: game.rules.profile ?? 'sg',
-  });
-  state.retryAt ??= Date.now();
+  bank(state);
 }
 
 export class MahjongRoom extends DurableObject<Env> {
@@ -109,7 +116,7 @@ export class MahjongRoom extends DurableObject<Env> {
 
   private snapshot(ws: WebSocket, state: State, id: string, live = this.live()) {
     const seat = state.seats.findIndex(p => p.id === id);
-    // Instant payouts show at once. moved() banks them with the final result.
+    // Instant payouts show at once. bank() adds them with the final result.
     const instant = ledger(state.game?.result ? [] : state.game?.payouts);
     const seats = state.seats.map((s, i) => ({
       name: s.name, score: s.score + (instant[i] ?? 0), bot: s.bot, connected: s.bot || live.has(s.id),
